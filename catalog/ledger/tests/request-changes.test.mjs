@@ -276,3 +276,15 @@ test("request changes never approves, whatever it is sent", async () => {
   const [closed] = (await approvals("list", { ids: [request.id] })).filter((r) => r.id === request.id);
   assert.equal(closed.status, "denied");
 });
+
+test("a gate that rejects to the proxy's own stage still wakes the proxy", async () => {
+  const proj = await agent("intake", "create_project", { slug: "back", name: "Back", repo: "test/back" });
+  const [wf] = await db`select version,definition from ledger.workflows where project_id=${proj.id}`;
+  const gated = wf.definition.kinds.feature.stages.find((s) => s.id === "merge-approval");
+  gated.on_reject = "triage";
+  await db`update ledger.workflows set definition=${db.json(wf.definition)} where project_id=${proj.id} and version=${wf.version}`;
+  const item = await gatedOn(agent, proj);
+  const moved = await requestChanges(item);
+  assert.equal(moved.stage, "triage");
+  assert.equal(await pendingWakes(item, "intake"), 1);
+});

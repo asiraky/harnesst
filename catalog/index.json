@@ -78,7 +78,7 @@
       "name": "Ledger",
       "version": "0.11.0",
       "description": "A shared work ledger with authenticated wakes, evidence and human approval gates.",
-      "hash": "9271ba8dfd04fbf91c11f867c3ac92ba5f8cc9cb"
+      "hash": "eca24baf7deebff796ce2b938ae19f60b02f1198"
     },
     {
       "id": "vercel-bundle",

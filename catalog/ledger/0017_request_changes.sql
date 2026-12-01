@@ -29,7 +29,7 @@ end $$;
 -- The caller holds the item row lock and the lease (ledger.call).
 create or replace function ledger.request_changes(i ledger.work_items,a ledger.actors,p jsonb) returns ledger.work_items language plpgsql set search_path=pg_catalog,ledger as $$
 declare s jsonb:=ledger.stage(i); r approval_requests; fb text:=btrim(coalesce(p->>'feedback','')); who text:=btrim(coalesce(p->>'requested_by',''));
- approver text; decision jsonb; begin
+ approver text; decision jsonb; dest jsonb; e uuid; begin
  if (p->>'expected_version')::int is distinct from i.version then raise exception 'stale (item version %, sent %)',i.version,p->>'expected_version'; end if;
  if a.kind<>'agent' or a.role is distinct from ledger.workflow(i)->>'human_proxy' then
   raise exception 'forbidden: only the % role records a human''s change request',ledger.workflow(i)->>'human_proxy';
@@ -52,7 +52,14 @@ declare s jsonb:=ledger.stage(i); r approval_requests; fb text:=btrim(coalesce(p
  decision:=jsonb_build_object('decision','reject','via','proxy','requested_by',who,'approver_name',approver,'feedback',fb,'binding',ledger.binding(i,s),'approval_id',r.id);
  insert into gates(item_id,stage,epoch,binding,decided_by,via,decision,feedback)
   values(i.id,i.stage,i.gate_epoch,coalesce(ledger.binding(i,s),''),a.id,'proxy','reject',to_jsonb(fb));
- return ledger.move(i,a.id,s->>'on_reject','rework',decision);
+ -- ledger.move, except the destination owner is woken even when it is the proxy itself (version 1
+ -- plan and architecture gates reject to intake's triage): the decision is the human's, as after Reject.
+ select value into dest from jsonb_array_elements(ledger.workflow(i)->'kinds'->i.kind->'stages') where value->>'id'=s->>'on_reject';
+ if dest is null then raise exception 'unknown stage'; end if;
+ update work_items set stage=dest->>'id',version=version+1,gate_epoch=gate_epoch+1,updated_at=now(),closed_at=case when (dest->>'terminal')::boolean then now() else null end where id=i.id returning * into i;
+ e:=ledger.event(i,a.id,'rework',decision||jsonb_build_object('to_stage',i.stage));
+ perform ledger.enter(i,null,e);
+ return i;
 end $$;
 -- Writes are dispatched by ledger.call_unleased; this wrapper adds leases (0010), get_events (0016)
 -- and request_changes, which is a leased write like the others.
