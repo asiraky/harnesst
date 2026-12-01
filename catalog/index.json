@@ -36,9 +36,9 @@
       "id": "ledger-intake",
       "type": "agent",
       "name": "Ledger Intake",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "description": "The team’s front of house. Grill requesters on requirements, publish the spec as the ledger issue, send non-trivial work to the architect, break issues into tickets, and relay human decisions. Report pending approvals to the named human and report when their work is live.",
-      "hash": "f507e56db2235ac469dced970110fefa239bc8e3"
+      "hash": "6c93090b089533634e35988f60961a374879a319"
     },
     {
       "id": "vercel-issuer",
@@ -76,9 +76,9 @@
       "id": "ledger",
       "type": "bundle",
       "name": "Ledger",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "description": "A shared work ledger with authenticated wakes, evidence and human approval gates.",
-      "hash": "d8f3ab39edf3da47af147e086e9100b93bc5be83"
+      "hash": "eca24baf7deebff796ce2b938ae19f60b02f1198"
     },
     {
       "id": "vercel-bundle",
@@ -332,9 +332,9 @@
       "id": "using-the-ledger",
       "type": "skill",
       "name": "Using The Ledger",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "description": "Use when a ledger wake arrives or before recording evidence, handing code to infra for a preview, moving work, resolving a block, or relaying human approval.",
-      "hash": "b854e52a28dee89231084b7e9c0da787401df8a1"
+      "hash": "ab91ba99e9cd7b65e10b85d93ee10be9d29bbf02"
     },
     {
       "id": "web-perf",
@@ -404,9 +404,9 @@
       "id": "ledger-tools",
       "type": "tool",
       "name": "Ledger tools",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "description": "Read and move team work through database-enforced stages, evidence and human gates.",
-      "hash": "c34fbb9f6e532ca1210cb17cbeb767a2cce17890"
+      "hash": "6ef72cabed85be3a3ef59fbd662cbbf310dc7e10"
     },
     {
       "id": "publish-artifact",

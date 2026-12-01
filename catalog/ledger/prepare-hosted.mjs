@@ -50,6 +50,10 @@ for (const [source, destination] of [
     "0016_compact_item_view.sql",
     "supabase/migrations/20260917000016_compact_item_view.sql",
   ],
+  [
+    "0017_request_changes.sql",
+    "supabase/migrations/20260917000017_request_changes.sql",
+  ],
   ["supabase/config.toml", "supabase/config.toml"],
   ["0003_workflow.sql", "supabase/migrations/20260917000003_workflow.sql"],
   [
