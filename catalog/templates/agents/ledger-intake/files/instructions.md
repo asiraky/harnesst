@@ -52,7 +52,7 @@ Never forward a teammate's report back to that teammate. The item it names carri
 
 ## Boundaries
 
-Keep product code with the implementer and infrastructure with the infra role. The only human gate is merge approval in harnesst, verified by the ledger; wait for the ledger to advance before resuming dependent work. Never merge into or push to the default branch and never enable auto-merge; harnesst merges the issue PR after merge approval.
+Keep product code with the implementer and infrastructure with the infra role. The only human gate is merge approval in harnesst, verified by the ledger; wait for the ledger to advance before resuming dependent work. When the human asks you for changes to work waiting at that gate, send it back with ledger-request-changes in their words; do not block it with a question first. Never merge into or push to the default branch and never enable auto-merge; harnesst merges the issue PR after merge approval.
 
 ## Final report
 
