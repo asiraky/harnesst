@@ -9,11 +9,13 @@
 -- blocked_by, each edit at the ticket's expected_version. One call is one transaction with a
 -- required note. Every blocked_by names a ticket under the same issue (an existing one, or one the
 -- call creates, by its key), the dependency graph stays acyclic, merged tickets cannot be edited and
--- the issue's own spec never changes here. Each ticket touched gets its events (created,
--- spec_updated, dependencies_updated) with the real actor, and the issue gets one tickets_replanned
--- event; its version moves, so a retried call is refused as stale instead of creating tickets twice.
--- Edits never move a ticket's stage. Nobody is woken: a build owner who blocked for the change is
--- woken when the proxy resolves the block. Re-runnable.
+-- the issue's own spec never changes here. Each ticket touched gets one event with the real actor
+-- (created; spec_updated, which also carries blocked_by when that changed too; or
+-- dependencies_updated), and the issue gets one tickets_replanned event; its version moves, so a
+-- retried call is refused as stale instead of creating tickets twice. Edits never move a ticket's
+-- stage. A spec change unbinds the ticket's PR head, so a PR opened for the old spec cannot close it
+-- until a push after the replan rebinds it. Nobody is woken: a build owner who blocked for the change
+-- is woken when the proxy resolves the block. Re-runnable.
 begin;
 create or replace function ledger.can_replan_tickets(i ledger.work_items,a ledger.actors) returns boolean language sql stable set search_path=pg_catalog,ledger as $$
  select a.kind='agent' and (a.role='intake' or a.role is not distinct from ledger.workflow(i)->>'human_proxy')
@@ -30,16 +32,19 @@ declare s jsonb:=ledger.stage(i); edge jsonb; dest text; moves jsonb:='[]'; ev j
  return jsonb_build_object('transitions',moves,'evidence',case when i.blocked_on is null then ev else '[]'::jsonb end,'update_spec',ledger.can_edit_spec(i,a),'create_tickets',a.role='intake' and i.closed_at is null and i.stage='breakdown' and ledger.workflow(i)->'kinds' ? 'ticket','block',i.blocked_on is null and i.closed_at is null and coalesce(a.role=s->>'owner' or a.role=ledger.workflow(i)->>'human_proxy',false),'resolve_block',i.blocked_on is not null and (a.role=i.blocked_on->>'role' or a.role=ledger.workflow(i)->>'human_proxy'),'attach',i.closed_at is null and ledger.workflow(i)->'artifacts'->'by' ? a.role,'set_head',i.closed_at is null and i.stage not in ('merged','deployed') and ledger.workflow(i)->'artifacts'->'by' ? a.role,
   'request_changes',ledger.can_request_changes(i,a),'replan_tickets',ledger.can_replan_tickets(i,a));
 end $$;
--- The caller holds the issue row lock and the lease (ledger.call). i is the issue, not a ticket.
+-- The caller holds the issue row lock, every sibling ticket's lock and the lease (ledger.call). i is
+-- the issue, not a ticket.
 create or replace function ledger.replan_tickets(i ledger.work_items,a ledger.actors,p jsonb) returns jsonb language plpgsql set search_path=pg_catalog,ledger as $$
 declare
  note text:=btrim(coalesce(p->>'note','')); creates jsonb:=coalesce(p->'create','[]'); updates jsonb:=coalesce(p->'update','[]');
  uuid_re constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
- keys jsonb:='{}'; c jsonb; u jsonb; t work_items; deps uuid[]; prev uuid[]; tid uuid; e uuid;
- new_title text; new_spec jsonb; changed boolean; created jsonb:='[]'; updated jsonb:='[]'; loop_at uuid;
+ keys jsonb:='{}'; c jsonb; u jsonb; t work_items; deps uuid[]; tid uuid; e uuid;
+ new_title text; new_spec jsonb; spec_changed boolean; deps_changed boolean; detail jsonb;
+ created jsonb:='[]'; updated jsonb:='[]'; loop_at uuid;
 begin
  if a.kind<>'agent' or not (a.role='intake' or a.role is not distinct from ledger.workflow(i)->>'human_proxy') then
-  raise exception 'forbidden: only intake or the % role replans tickets',ledger.workflow(i)->>'human_proxy';
+  raise exception 'forbidden: replan_tickets is for %',concat_ws(' or the ',
+   'intake',nullif(ledger.workflow(i)->>'human_proxy','intake')||' role');
  end if;
  if (p->>'expected_version')::int is distinct from i.version then raise exception 'stale (item version %, sent %)',i.version,p->>'expected_version'; end if;
  if not ledger.can_replan_tickets(i,a) then
@@ -49,8 +54,6 @@ begin
  if note='' then raise exception 'note required: why the tickets are being replanned'; end if;
  if jsonb_typeof(creates)<>'array' or jsonb_typeof(updates)<>'array' then raise exception 'create and update must be arrays'; end if;
  if jsonb_array_length(creates)+jsonb_array_length(updates)=0 then raise exception 'nothing to replan: pass create or update entries'; end if;
- -- Every sibling ticket, locked in id order: the edits below and the cycle check read a stable graph.
- perform 1 from work_items where parent_id=i.id and kind='ticket' order by id for update;
  -- New tickets get their ids first, so any entry can name them in blocked_by by key.
  for c in select value from jsonb_array_elements(creates) loop
   if jsonb_typeof(c) is distinct from 'object' or coalesce(btrim(c->>'key'),'')='' then raise exception 'each new ticket needs a key (a name blocked_by entries in this call can use)'; end if;
@@ -62,7 +65,7 @@ begin
  end loop;
  for u in select value from jsonb_array_elements(updates) loop
   if jsonb_typeof(u) is distinct from 'object' or coalesce(u->>'ticket_id','') !~* uuid_re then raise exception 'each update needs a ticket_id'; end if;
-  if (select count(*) from jsonb_array_elements(updates) x where x->>'ticket_id'=u->>'ticket_id')>1 then raise exception 'ticket % is updated twice; send one entry per ticket',u->>'ticket_id'; end if;
+  if (select count(*) from jsonb_array_elements(updates) x where x->>'ticket_id' ~* uuid_re and (x->>'ticket_id')::uuid=(u->>'ticket_id')::uuid)>1 then raise exception 'ticket % is updated twice; send one entry per ticket',u->>'ticket_id'; end if;
  end loop;
  for c in select value from jsonb_array_elements(creates) loop
   deps:=ledger.replan_deps(i,c,keys);
@@ -84,38 +87,39 @@ begin
   if u ? 'spec' and (jsonb_typeof(u->'spec') is distinct from 'object' or not ledger.valid_spec(u->'spec')) then raise exception 'ticket % spec must be a spec object (the ticket''s Markdown in spec.body)',t.id; end if;
   new_title:=coalesce(btrim(u->>'title'),t.title); new_spec:=coalesce(u->'spec',t.spec);
   deps:=case when u ? 'blocked_by' then ledger.replan_deps(i,u,keys) else t.blocked_by end;
-  changed:=false;
-  if new_title is distinct from t.title or new_spec is distinct from t.spec then
-   update work_items set title=new_title,spec=new_spec,spec_version=spec_version+case when new_spec is distinct from t.spec then 1 else 0 end,updated_at=now()
-    where id=t.id returning * into t;
-   perform ledger.event(t,a.id,'spec_updated',jsonb_build_object('title',t.title,'spec',t.spec,'note',note,'via','replan_tickets'));
-   changed:=true;
-  end if;
-  if not (deps @> t.blocked_by and t.blocked_by @> deps) then
-   prev:=t.blocked_by;
-   update work_items set blocked_by=deps,updated_at=now() where id=t.id returning * into t;
-   perform ledger.event(t,a.id,'dependencies_updated',jsonb_build_object('blocked_by',to_jsonb(deps),'previous',to_jsonb(prev),'note',note,'via','replan_tickets'));
-   changed:=true;
-  end if;
-  if changed then
-   update work_items set version=version+1 where id=t.id;
-   updated:=updated||to_jsonb(t.id);
-  end if;
+  spec_changed:=new_spec is distinct from t.spec;
+  deps_changed:=not (deps @> t.blocked_by and t.blocked_by @> deps);
+  if not (spec_changed or deps_changed or new_title is distinct from t.title) then continue; end if;
+  -- One event per ticket: spec_updated when the title or spec changed (with blocked_by too if that
+  -- changed), dependencies_updated when only blocked_by did.
+  detail:=jsonb_build_object('note',note,'via','replan_tickets');
+  if spec_changed or new_title is distinct from t.title then detail:=detail||jsonb_build_object('title',new_title,'spec',new_spec); end if;
+  if deps_changed then detail:=detail||jsonb_build_object('blocked_by',to_jsonb(deps),'previous',to_jsonb(t.blocked_by)); end if;
+  if spec_changed and t.head_sha is not null then detail:=detail||jsonb_build_object('unbound_head',t.head_sha); end if;
+  update work_items set title=new_title,spec=new_spec,blocked_by=deps,version=version+1,updated_at=now(),
+   spec_version=spec_version+case when spec_changed then 1 else 0 end,
+   head_sha=case when spec_changed then null else head_sha end,
+   head_sha_at=case when spec_changed and head_sha is not null then now() else head_sha_at end
+   where id=t.id returning * into t;
+  perform ledger.event(t,a.id,case when detail ? 'spec' then 'spec_updated' else 'dependencies_updated' end,detail);
+  updated:=updated||to_jsonb(t.id);
  end loop;
+ -- Reachability, not paths: union drops (start,node) pairs already seen, so this stays polynomial.
  with recursive edges as (
   select t2.id,d.dep from work_items t2 cross join lateral unnest(t2.blocked_by) d(dep) where t2.parent_id=i.id and t2.kind='ticket'
- ), walk(start,node,path) as (
-  select id,dep,array[id] from edges
-  union all
-  select w.start,x.dep,w.path||w.node from walk w join edges x on x.id=w.node where not w.node=any(w.path)
- ) select start into loop_at from walk where node=start limit 1;
+ ), reach(start,node) as (
+  select id,dep from edges
+  union
+  select r.start,x.dep from reach r join edges x on x.id=r.node
+ ) select start into loop_at from reach where node=start limit 1;
  if loop_at is not null then raise exception 'blocked_by would make a cycle through ticket %',loop_at; end if;
  if jsonb_array_length(created)=0 and jsonb_array_length(updated)=0 then raise exception 'nothing to replan: every update matches the ticket as it is'; end if;
  update work_items set version=version+1,updated_at=now() where id=i.id returning * into i;
  perform ledger.event(i,a.id,'tickets_replanned',jsonb_build_object('note',note,'created',created,'updated',updated));
  return ledger.view_item(i,a)||jsonb_build_object('created',created,'tickets',coalesce((
   select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'stage',x.stage,'version',x.version,'blocked_by',to_jsonb(x.blocked_by),'closed_at',x.closed_at) order by x.created_at,x.id)
-  from work_items x where x.parent_id=i.id and x.kind='ticket'),'[]'));
+  from work_items x where x.parent_id=i.id and x.kind='ticket'
+   and (x.id::text in (select jsonb_array_elements_text(updated)) or x.id::text in (select y->>'ticket_id' from jsonb_array_elements(created) y))),'[]'));
 end $$;
 -- blocked_by of one create or update entry, as ticket ids: each a key from this call's creates or the
 -- id of a ticket under the same issue.
@@ -149,6 +153,9 @@ declare a actors:=ledger.actor(p_key); i work_items; begin
  if op='replan_tickets' then
   select * into i from work_items where id=(p->>'item_id')::uuid for update;
   if i.id is null then raise exception 'item not found'; end if;
+  -- Issue, then every sibling ticket in id order, then the lease: a ticket write locks its ticket
+  -- before the same lease, so taking the lease first could deadlock against it.
+  perform 1 from work_items where parent_id=i.id and kind='ticket' order by id for update;
   perform ledger.require_lease(ledger.scope(i),a,p);
   return ledger.replan_tickets(i,a,p);
  end if;

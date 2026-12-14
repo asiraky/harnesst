@@ -92,7 +92,7 @@ const get = (item, role = "intake") =>
   agent(role, "get_item", { item_id: item.id });
 const replan = (item, args = {}, role = "intake") =>
   step(role, "replan_tickets", item, {
-    note: "Spike stalled; let the text work go ahead",
+    note: "Prototype stalled; let the export work go ahead",
     ...args,
   });
 const eventsOf = async (item, kind) =>
@@ -110,8 +110,8 @@ const pendingWakes = async (item, role) =>
     await db`select count(*)::int as n from ledger.outbox where item_id=${item.id} and actor_id=${actors[role].actor_id} and status='pending'`
   )[0].n;
 
-// A feature in build with tickets chained spike <- publication <- release readiness.
-async function building(titles = ["Image spike", "Publication", "Release readiness"]) {
+// A feature in build with tickets chained prototype <- export <- launch checklist.
+async function building(titles = ["Storage prototype", "Export", "Launch checklist"]) {
   let item = await agent("intake", "create_item", {
     project_id: project.id,
     kind: "feature",
@@ -169,32 +169,37 @@ after(async () => {
 test("while the implementer is blocked, intake moves work into a new ticket, rewires the others, and resolving the block wakes the implementer", async () => {
   const {
     item,
-    tickets: [spike, pub, release],
+    tickets: [proto, exporter, launch],
   } = await building();
   const blocked = await step("implementer", "block", item, {
     role: "engineer",
-    question: "The image spike stalled. Can the text work go ahead?",
+    question: "The storage prototype stalled. Can the export work go ahead?",
   });
   assert.equal((await get(blocked)).allowed_actions.replan_tickets, true);
-  const outboxBefore = await outboxFor([item.id, spike.id, pub.id, release.id]);
+  const outboxBefore = await outboxFor([item.id, proto.id, exporter.id, launch.id]);
 
   const res = await replan(blocked, {
     create: [
-      { key: "text", title: "Text-only profile", spec: { body: "Profile without images" } },
-      { key: "docs", title: "Text docs", spec: { body: "Docs" }, blocked_by: [pub.id, "text"] },
+      { key: "csv", title: "CSV export", spec: { body: "CSV without storage" } },
+      { key: "docs", title: "Export docs", spec: { body: "Docs" }, blocked_by: [exporter.id, "csv"] },
     ],
     update: [
-      { ticket_id: spike.id, expected_version: spike.version, spec: { body: "Images only" } },
-      { ticket_id: pub.id, expected_version: pub.version, blocked_by: ["text"] },
+      { ticket_id: proto.id, expected_version: proto.version, spec: { body: "Prototype only" } },
+      { ticket_id: exporter.id, expected_version: exporter.version, blocked_by: ["csv"] },
       {
-        ticket_id: release.id,
-        expected_version: release.version,
-        title: "Release readiness (text first)",
-        blocked_by: [spike.id, pub.id, "text"],
+        ticket_id: launch.id,
+        expected_version: launch.version,
+        title: "Launch checklist (CSV first)",
+        blocked_by: [proto.id, exporter.id, "csv"],
       },
     ],
   });
-  const textId = res.created.find((c) => c.key === "text").ticket_id;
+  const csvId = res.created.find((c) => c.key === "csv").ticket_id;
+  // The result lists only the tickets this call touched.
+  assert.deepEqual(
+    res.tickets.map((t) => t.id).sort(),
+    [...res.created.map((c) => c.ticket_id), proto.id, exporter.id, launch.id].sort(),
+  );
   const docsId = res.created.find((c) => c.key === "docs").ticket_id;
 
   // The issue: version moves, nothing else about it changes, still blocked.
@@ -208,61 +213,63 @@ test("while the implementer is blocked, intake moves work into a new ticket, rew
   const byId = Object.fromEntries((await ticketsOf(item)).map((t) => [t.id, t]));
   assert.equal(Object.keys(byId).length, 5);
   for (const t of Object.values(byId)) assert.equal(t.stage, "open");
-  assert.deepEqual(byId[textId].blocked_by, []);
-  assert.deepEqual(byId[docsId].blocked_by, [pub.id, textId]);
+  assert.deepEqual(byId[csvId].blocked_by, []);
+  assert.deepEqual(byId[docsId].blocked_by, [exporter.id, csvId]);
   // Spec edit: spec_version bumps, deps untouched.
-  assert.equal(byId[spike.id].spec_version, spike.spec_version + 1);
-  assert.equal(byId[spike.id].version, spike.version + 1);
-  // Deps-only edit: the spike edge is gone, spec_version unchanged.
-  assert.deepEqual(byId[pub.id].blocked_by, [textId]);
-  assert.equal(byId[pub.id].spec_version, pub.spec_version);
-  assert.equal(byId[pub.id].version, pub.version + 1);
+  assert.equal(byId[proto.id].spec_version, proto.spec_version + 1);
+  assert.equal(byId[proto.id].version, proto.version + 1);
+  // Deps-only edit: the proto edge is gone, spec_version unchanged.
+  assert.deepEqual(byId[exporter.id].blocked_by, [csvId]);
+  assert.equal(byId[exporter.id].spec_version, exporter.spec_version);
+  assert.equal(byId[exporter.id].version, exporter.version + 1);
   // Title edit is not a spec change.
-  assert.equal(byId[release.id].title, "Release readiness (text first)");
-  assert.equal(byId[release.id].spec_version, release.spec_version);
-  assert.deepEqual(byId[release.id].blocked_by, [spike.id, pub.id, textId]);
+  assert.equal(byId[launch.id].title, "Launch checklist (CSV first)");
+  assert.equal(byId[launch.id].spec_version, launch.spec_version);
+  assert.deepEqual(byId[launch.id].blocked_by, [proto.id, exporter.id, csvId]);
 
   // Events: one per change, all by intake.
   const intakeId = actors.intake.actor_id;
-  const [created] = await eventsOf({ id: textId }, "created");
+  const [created] = await eventsOf({ id: csvId }, "created");
   assert.equal(created.actor_id, intakeId);
   assert.equal(created.payload.via, "replan_tickets");
-  assert.equal((await eventsOf(spike, "spec_updated")).length, 1);
-  assert.equal((await eventsOf(spike, "dependencies_updated")).length, 0);
-  assert.equal((await eventsOf(pub, "spec_updated")).length, 0);
-  const [deps] = await eventsOf(pub, "dependencies_updated");
+  assert.equal((await eventsOf(proto, "spec_updated")).length, 1);
+  assert.equal((await eventsOf(proto, "dependencies_updated")).length, 0);
+  assert.equal((await eventsOf(exporter, "spec_updated")).length, 0);
+  const [deps] = await eventsOf(exporter, "dependencies_updated");
   assert.equal(deps.actor_id, intakeId);
-  assert.deepEqual(deps.payload.previous, [spike.id]);
-  assert.deepEqual(deps.payload.blocked_by, [textId]);
-  const releaseEvents = [
-    ...(await eventsOf(release, "spec_updated")),
-    ...(await eventsOf(release, "dependencies_updated")),
-  ];
-  assert.equal(releaseEvents.length, 2);
-  for (const e of releaseEvents) assert.equal(e.actor_id, intakeId);
+  assert.deepEqual(deps.payload.previous, [proto.id]);
+  assert.deepEqual(deps.payload.blocked_by, [csvId]);
+  // Title and blocked_by both changed: still one event, carrying both.
+  assert.equal((await eventsOf(launch, "dependencies_updated")).length, 0);
+  const launchEvents = await eventsOf(launch, "spec_updated");
+  assert.equal(launchEvents.length, 1);
+  assert.equal(launchEvents[0].actor_id, intakeId);
+  assert.equal(launchEvents[0].payload.title, "Launch checklist (CSV first)");
+  assert.deepEqual(launchEvents[0].payload.previous, [proto.id, exporter.id]);
+  assert.deepEqual(launchEvents[0].payload.blocked_by, [proto.id, exporter.id, csvId]);
   const [replanned] = await eventsOf(item, "tickets_replanned");
   assert.equal(replanned.actor_id, intakeId);
-  assert.equal(replanned.payload.note, "Spike stalled; let the text work go ahead");
+  assert.equal(replanned.payload.note, "Prototype stalled; let the export work go ahead");
   assert.equal(replanned.payload.created.length, 2);
-  assert.deepEqual([...replanned.payload.updated].sort(), [spike.id, pub.id, release.id].sort());
+  assert.deepEqual([...replanned.payload.updated].sort(), [proto.id, exporter.id, launch.id].sort());
 
   // Nobody is woken by the replan; resolving the block wakes the implementer.
-  assert.equal(await outboxFor([item.id, spike.id, pub.id, release.id, textId, docsId]), outboxBefore);
+  assert.equal(await outboxFor([item.id, proto.id, exporter.id, launch.id, csvId, docsId]), outboxBefore);
   assert.equal(await pendingWakes(item, "implementer"), 0);
-  await step("intake", "resolve_block", res, { answer: "Replanned: text work goes first." });
+  await step("intake", "resolve_block", res, { answer: "Replanned: CSV export goes first." });
   assert.equal(await pendingWakes(item, "implementer"), 1);
 });
 
 test("replan_tickets refuses a dependency cycle, including a ticket waiting on itself", async () => {
   const {
     item,
-    tickets: [spike, , release],
+    tickets: [proto, , launch],
   } = await building();
   const edit = (blocked_by) => ({
-    update: [{ ticket_id: spike.id, expected_version: spike.version, blocked_by }],
+    update: [{ ticket_id: proto.id, expected_version: proto.version, blocked_by }],
   });
-  await assert.rejects(replan(item, edit([release.id])), /cycle/);
-  await assert.rejects(replan(item, edit([spike.id])), /cycle/);
+  await assert.rejects(replan(item, edit([launch.id])), /cycle/);
+  await assert.rejects(replan(item, edit([proto.id])), /cycle/);
   await assert.rejects(
     replan(item, {
       create: [{ key: "x", title: "X", spec: { body: "X" }, blocked_by: ["x"] }],
@@ -271,7 +278,7 @@ test("replan_tickets refuses a dependency cycle, including a ticket waiting on i
   );
   await assert.rejects(
     replan(item, {
-      create: [{ key: "x", title: "X", spec: { body: "X" }, blocked_by: [release.id] }],
+      create: [{ key: "x", title: "X", spec: { body: "X" }, blocked_by: [launch.id] }],
       ...edit(["x"]),
     }),
     /cycle/,
@@ -283,14 +290,14 @@ test("replan_tickets refuses a dependency cycle, including a ticket waiting on i
 test("replan_tickets refuses tickets of another issue, as a dependency or as an edit", async () => {
   const {
     item,
-    tickets: [spike],
+    tickets: [proto],
   } = await building();
   const {
     tickets: [foreign],
   } = await building();
   await assert.rejects(
     replan(item, {
-      update: [{ ticket_id: spike.id, expected_version: spike.version, blocked_by: [foreign.id] }],
+      update: [{ ticket_id: proto.id, expected_version: proto.version, blocked_by: [foreign.id] }],
     }),
     /under this issue/,
   );
@@ -312,22 +319,22 @@ test("replan_tickets refuses tickets of another issue, as a dependency or as an 
 test("a merged ticket cannot be edited", async () => {
   const {
     item,
-    tickets: [spike],
+    tickets: [proto],
   } = await building();
-  const merged = await merge(spike);
+  const merged = await merge(proto);
   await assert.rejects(
     replan(await get(item), {
-      update: [{ ticket_id: spike.id, expected_version: merged.version, title: "Renamed" }],
+      update: [{ ticket_id: proto.id, expected_version: merged.version, title: "Renamed" }],
     }),
     /closed/,
   );
-  assert.equal((await get(spike)).title, spike.title);
+  assert.equal((await get(proto)).title, proto.title);
 });
 
 test("replan_tickets refuses a stale issue or ticket version, so a retry cannot create tickets twice", async () => {
   const {
     item,
-    tickets: [spike],
+    tickets: [proto],
   } = await building();
   const create = { create: [{ key: "x", title: "X", spec: { body: "X" } }] };
   await replan(item, create);
@@ -335,7 +342,7 @@ test("replan_tickets refuses a stale issue or ticket version, so a retry cannot 
   assert.equal((await ticketsOf(item)).length, 4);
   await assert.rejects(
     replan(await get(item), {
-      update: [{ ticket_id: spike.id, expected_version: spike.version - 1, title: "Renamed" }],
+      update: [{ ticket_id: proto.id, expected_version: proto.version - 1, title: "Renamed" }],
     }),
     /stale ticket/,
   );
@@ -344,14 +351,14 @@ test("replan_tickets refuses a stale issue or ticket version, so a retry cannot 
 test("a call whose last entry fails changes nothing", async () => {
   const {
     item,
-    tickets: [spike, pub],
+    tickets: [proto, exporter],
   } = await building();
   await assert.rejects(
     replan(item, {
       create: [{ key: "x", title: "X", spec: { body: "X" } }],
       update: [
-        { ticket_id: spike.id, expected_version: spike.version, spec: { body: "Changed" } },
-        { ticket_id: pub.id, expected_version: pub.version + 1, blocked_by: [] },
+        { ticket_id: proto.id, expected_version: proto.version, spec: { body: "Changed" } },
+        { ticket_id: exporter.id, expected_version: exporter.version + 1, blocked_by: [] },
       ],
     }),
     /stale ticket/,
@@ -359,17 +366,17 @@ test("a call whose last entry fails changes nothing", async () => {
   assert.equal((await get(item)).version, item.version);
   const tickets = await ticketsOf(item);
   assert.equal(tickets.length, 3);
-  const after = tickets.find((t) => t.id === spike.id);
-  assert.equal(after.version, spike.version);
-  assert.equal(after.spec_version, spike.spec_version);
-  assert.deepEqual((await get(pub)).blocked_by, [spike.id]);
+  const after = tickets.find((t) => t.id === proto.id);
+  assert.equal(after.version, proto.version);
+  assert.equal(after.spec_version, proto.spec_version);
+  assert.deepEqual((await get(exporter)).blocked_by, [proto.id]);
   assert.equal((await eventsOf(item, "tickets_replanned")).length, 0);
 });
 
 test("only intake replans, and only while the issue is in build", async () => {
   const {
     item,
-    tickets: [spike],
+    tickets: [proto],
   } = await building(["Only slice"]);
   const create = { create: [{ key: "x", title: "X", spec: { body: "X" } }] };
   for (const role of ["implementer", "github"]) {
@@ -392,7 +399,7 @@ test("only intake replans, and only while the issue is in build", async () => {
   assert.equal(draft.allowed_actions.replan_tickets, false);
   await assert.rejects(replan(draft, create), /needs a feature or bug in build/);
 
-  await merge(spike);
+  await merge(proto);
   const head = "a".repeat(40);
   let qa = await step("implementer", "set_head", await get(item), {
     head_sha: head,
@@ -412,7 +419,7 @@ test("only intake replans, and only while the issue is in build", async () => {
 test("replan_tickets needs a note and something to change, and never touches the issue's spec", async () => {
   const {
     item,
-    tickets: [spike],
+    tickets: [proto],
   } = await building(["Only slice"]);
   const create = { create: [{ key: "x", title: "X", spec: { body: "X" } }] };
   await assert.rejects(replan(item, { ...create, note: "  " }), /note required/);
@@ -420,11 +427,90 @@ test("replan_tickets needs a note and something to change, and never touches the
   await assert.rejects(replan(item, {}), /nothing to replan/);
   await assert.rejects(
     replan(item, {
-      update: [{ ticket_id: spike.id, expected_version: spike.version, title: spike.title }],
+      update: [{ ticket_id: proto.id, expected_version: proto.version, title: proto.title }],
     }),
     /every update matches/,
   );
   const seen = await get(item);
   assert.equal(seen.version, item.version);
   assert.deepEqual(seen.spec, item.spec);
+});
+
+test("a spec change unbinds the ticket's PR head, so a merge of the PR opened for the old spec cannot close it", async () => {
+  const {
+    item,
+    tickets: [proto, exporter],
+  } = await building();
+  const head = "d".repeat(40);
+  const bound = await step("github", "set_head", proto, {
+    head_sha: head,
+    observed_at: new Date(Date.now() - 1000).toISOString(),
+  });
+  const titled = await step("github", "set_head", exporter, {
+    head_sha: head,
+    observed_at: new Date(Date.now() - 1000).toISOString(),
+  });
+  const beforeReplan = new Date().toISOString();
+  const res = await replan(item, {
+    update: [
+      { ticket_id: proto.id, expected_version: bound.version, spec: { body: "Narrower" } },
+      { ticket_id: exporter.id, expected_version: titled.version, title: "Export (renamed)" },
+    ],
+  });
+  const after = await get(proto, "github");
+  assert.equal(after.head_sha, null);
+  const [unbound] = await eventsOf(proto, "spec_updated");
+  assert.equal(unbound.payload.unbound_head, head);
+  // The adapter read the ticket before the replan and retries with the binding it saw.
+  await assert.rejects(
+    step("github", "transition", after, { to_stage: "merged", binding: head }),
+    /stale_binding/,
+  );
+  // A webhook observed before the replan cannot rebind the old head.
+  await step("github", "set_head", after, {
+    head_sha: head,
+    observed_at: beforeReplan,
+  });
+  assert.equal((await get(proto, "github")).head_sha, null);
+  // A push after the replan rebinds, and that PR can close the ticket.
+  const rebound = await step("github", "set_head", await get(proto, "github"), {
+    head_sha: "e".repeat(40),
+    observed_at: new Date(Date.now() + 1000).toISOString(),
+  });
+  assert.equal(rebound.head_sha, "e".repeat(40));
+  // A title-only edit keeps the head.
+  assert.equal((await get(exporter, "github")).head_sha, head);
+  assert.equal(res.version, item.version + 1);
+});
+
+test("the same ticket cannot be updated twice in one call, however its id is cased", async () => {
+  const {
+    item,
+    tickets: [proto],
+  } = await building();
+  await assert.rejects(
+    replan(item, {
+      update: [
+        { ticket_id: proto.id, expected_version: proto.version, title: "One" },
+        { ticket_id: proto.id.toUpperCase(), expected_version: proto.version + 1, title: "Two" },
+      ],
+    }),
+    /updated twice/,
+  );
+  assert.equal((await get(proto)).title, proto.title);
+});
+
+test("the cycle check stays fast on a dense acyclic graph", async () => {
+  const { item } = await building(["Only slice"]);
+  const create = Array.from({ length: 26 }, (_, n) => ({
+    key: "t" + n,
+    title: "T" + n,
+    spec: { body: "T" + n },
+    blocked_by: Array.from({ length: n }, (_, m) => "t" + m),
+  }));
+  const started = Date.now();
+  const res = await replan(item, { create });
+  const last = res.tickets.find((t) => t.id === res.created[25].ticket_id);
+  await replan(res, { update: [{ ticket_id: last.id, expected_version: last.version, title: "Renamed" }] });
+  assert.ok(Date.now() - started < 10_000, "replan took " + (Date.now() - started) + "ms");
 });
