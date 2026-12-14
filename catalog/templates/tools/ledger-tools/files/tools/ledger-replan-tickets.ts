@@ -14,7 +14,7 @@ export default defineTool({
     "Use it when the build owner asks for resequencing (a ticket stalled and others could go ahead, requirements should move between tickets, a ticket should stop or start blocking another) instead of asking an operator. " +
     "Edits never move a ticket's stage; merged tickets cannot be edited, and the issue's own spec never changes here (that is ledger-update-spec). " +
     "Every blocked_by names a ticket under the same issue, and the ledger refuses a change that makes the dependencies circular. " +
-    "A spec change on a ticket that already has a PR unbinds that PR's head, so the PR cannot close the ticket until it gets a push after the replan. " +
+    "A ticket that already has code (a PR head) keeps its spec: edit its title or blocked_by, or put new work in a new ticket. " +
     "Each ticket touched records one event with your note; the result lists only the tickets this call created or changed. Nobody is woken: when the build owner blocked the issue for this change, resolve that block with ledger-resolve-block afterwards, saying what changed. " +
     "Intake (the human proxy) only (allowed_actions.replan_tickets on the issue).",
   inputSchema: z.object({

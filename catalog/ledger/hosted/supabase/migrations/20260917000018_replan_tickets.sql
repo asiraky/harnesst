@@ -13,9 +13,9 @@
 -- (created; spec_updated, which also carries blocked_by when that changed too; or
 -- dependencies_updated), and the issue gets one tickets_replanned event; its version moves, so a
 -- retried call is refused as stale instead of creating tickets twice. Edits never move a ticket's
--- stage. A spec change unbinds the ticket's PR head, so a PR opened for the old spec cannot close it
--- until a push after the replan rebinds it. Nobody is woken: a build owner who blocked for the change
--- is woken when the proxy resolves the block. Re-runnable.
+-- stage. As with update_spec, a ticket's spec cannot change once it has code (a PR head): that PR
+-- would still close it. Nobody is woken: a build owner who blocked for the change is woken when the
+-- proxy resolves the block. Re-runnable.
 begin;
 create or replace function ledger.can_replan_tickets(i ledger.work_items,a ledger.actors) returns boolean language sql stable set search_path=pg_catalog,ledger as $$
  select a.kind='agent' and (a.role='intake' or a.role is not distinct from ledger.workflow(i)->>'human_proxy')
@@ -39,7 +39,7 @@ declare
  note text:=btrim(coalesce(p->>'note','')); creates jsonb:=coalesce(p->'create','[]'); updates jsonb:=coalesce(p->'update','[]');
  uuid_re constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
  keys jsonb:='{}'; c jsonb; u jsonb; t work_items; deps uuid[]; tid uuid; e uuid;
- new_title text; new_spec jsonb; spec_changed boolean; deps_changed boolean; detail jsonb;
+ new_title text; new_spec jsonb; title_changed boolean; spec_changed boolean; deps_changed boolean; detail jsonb;
  created jsonb:='[]'; updated jsonb:='[]'; loop_at uuid;
 begin
  if a.kind<>'agent' or not (a.role='intake' or a.role is not distinct from ledger.workflow(i)->>'human_proxy') then
@@ -87,21 +87,22 @@ begin
   if u ? 'spec' and (jsonb_typeof(u->'spec') is distinct from 'object' or not ledger.valid_spec(u->'spec')) then raise exception 'ticket % spec must be a spec object (the ticket''s Markdown in spec.body)',t.id; end if;
   new_title:=coalesce(btrim(u->>'title'),t.title); new_spec:=coalesce(u->'spec',t.spec);
   deps:=case when u ? 'blocked_by' then ledger.replan_deps(i,u,keys) else t.blocked_by end;
+  title_changed:=new_title is distinct from t.title;
   spec_changed:=new_spec is distinct from t.spec;
   deps_changed:=not (deps @> t.blocked_by and t.blocked_by @> deps);
-  if not (spec_changed or deps_changed or new_title is distinct from t.title) then continue; end if;
+  if spec_changed and t.head_sha is not null then
+   raise exception 'ticket % already has code (head %), so its spec cannot change: its PR would still close it. Edit its title or blocked_by, or put the new work in a new ticket',t.id,t.head_sha;
+  end if;
+  if not (title_changed or spec_changed or deps_changed) then continue; end if;
   -- One event per ticket: spec_updated when the title or spec changed (with blocked_by too if that
   -- changed), dependencies_updated when only blocked_by did.
   detail:=jsonb_build_object('note',note,'via','replan_tickets');
-  if spec_changed or new_title is distinct from t.title then detail:=detail||jsonb_build_object('title',new_title,'spec',new_spec); end if;
+  if title_changed or spec_changed then detail:=detail||jsonb_build_object('title',new_title,'spec',new_spec); end if;
   if deps_changed then detail:=detail||jsonb_build_object('blocked_by',to_jsonb(deps),'previous',to_jsonb(t.blocked_by)); end if;
-  if spec_changed and t.head_sha is not null then detail:=detail||jsonb_build_object('unbound_head',t.head_sha); end if;
   update work_items set title=new_title,spec=new_spec,blocked_by=deps,version=version+1,updated_at=now(),
-   spec_version=spec_version+case when spec_changed then 1 else 0 end,
-   head_sha=case when spec_changed then null else head_sha end,
-   head_sha_at=case when spec_changed and head_sha is not null then now() else head_sha_at end
+   spec_version=spec_version+case when spec_changed then 1 else 0 end
    where id=t.id returning * into t;
-  perform ledger.event(t,a.id,case when detail ? 'spec' then 'spec_updated' else 'dependencies_updated' end,detail);
+  perform ledger.event(t,a.id,case when title_changed or spec_changed then 'spec_updated' else 'dependencies_updated' end,detail);
   updated:=updated||to_jsonb(t.id);
  end loop;
  -- Reachability, not paths: union drops (start,node) pairs already seen, so this stays polynomial.
@@ -119,7 +120,7 @@ begin
  return ledger.view_item(i,a)||jsonb_build_object('created',created,'tickets',coalesce((
   select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'stage',x.stage,'version',x.version,'blocked_by',to_jsonb(x.blocked_by),'closed_at',x.closed_at) order by x.created_at,x.id)
   from work_items x where x.parent_id=i.id and x.kind='ticket'
-   and (x.id::text in (select jsonb_array_elements_text(updated)) or x.id::text in (select y->>'ticket_id' from jsonb_array_elements(created) y))),'[]'));
+   and x.id in (select v::uuid from jsonb_array_elements_text(updated) v union all select (y->>'ticket_id')::uuid from jsonb_array_elements(created) y)),'[]'));
 end $$;
 -- blocked_by of one create or update entry, as ticket ids: each a key from this call's creates or the
 -- id of a ticket under the same issue.

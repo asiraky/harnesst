@@ -22,7 +22,7 @@
       "name": "Ledger Implementer",
       "version": "0.7.0",
       "description": "The team’s product engineer. Build each issue ticket by ticket on the issue branch, then take the issue PR through QA and review to merge approval. Use GitHub for code and the ledger for work state. Delegate code review to the reviewer subagent and browser QA to the qa subagent; record their findings against the exact head SHA.",
-      "hash": "7a45b412e5983b6b6e49521a61ca5972cc31d5cf"
+      "hash": "161745e08b4bcef47cb607b2a61813fb18302f7d"
     },
     {
       "id": "ledger-infra",
@@ -78,7 +78,7 @@
       "name": "Ledger",
       "version": "0.12.0",
       "description": "A shared work ledger with authenticated wakes, evidence and human approval gates.",
-      "hash": "3b0da42b4b009805bb3cd62948a59ab71d6c428f"
+      "hash": "64c58fcc5d6bb9d79b068cd722e2a201c19c5a78"
     },
     {
       "id": "vercel-bundle",
@@ -406,7 +406,7 @@
       "name": "Ledger tools",
       "version": "0.10.0",
       "description": "Read and move team work through database-enforced stages, evidence and human gates.",
-      "hash": "88d78f8ebaf76b82504d29ae0afddab683c8116e"
+      "hash": "2f485674d5193b6eb8f428d2cecfc50d8d642558"
     },
     {
       "id": "publish-artifact",

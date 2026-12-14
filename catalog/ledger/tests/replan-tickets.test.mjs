@@ -436,51 +436,34 @@ test("replan_tickets needs a note and something to change, and never touches the
   assert.deepEqual(seen.spec, item.spec);
 });
 
-test("a spec change unbinds the ticket's PR head, so a merge of the PR opened for the old spec cannot close it", async () => {
+test("a ticket with code keeps its spec, but its title and blocked_by can still change", async () => {
   const {
     item,
     tickets: [proto, exporter],
   } = await building();
   const head = "d".repeat(40);
-  const bound = await step("github", "set_head", proto, {
+  const withCode = await step("github", "set_head", exporter, {
     head_sha: head,
-    observed_at: new Date(Date.now() - 1000).toISOString(),
+    observed_at: new Date().toISOString(),
   });
-  const titled = await step("github", "set_head", exporter, {
-    head_sha: head,
-    observed_at: new Date(Date.now() - 1000).toISOString(),
-  });
-  const beforeReplan = new Date().toISOString();
+  await assert.rejects(
+    replan(item, {
+      update: [{ ticket_id: exporter.id, expected_version: withCode.version, spec: { body: "Narrower" } }],
+    }),
+    /already has code/,
+  );
   const res = await replan(item, {
     update: [
-      { ticket_id: proto.id, expected_version: bound.version, spec: { body: "Narrower" } },
-      { ticket_id: exporter.id, expected_version: titled.version, title: "Export (renamed)" },
+      { ticket_id: exporter.id, expected_version: withCode.version, title: "Export (renamed)", blocked_by: [] },
+      { ticket_id: proto.id, expected_version: proto.version, spec: { body: "Narrower" } },
     ],
   });
-  const after = await get(proto, "github");
-  assert.equal(after.head_sha, null);
-  const [unbound] = await eventsOf(proto, "spec_updated");
-  assert.equal(unbound.payload.unbound_head, head);
-  // The adapter read the ticket before the replan and retries with the binding it saw.
-  await assert.rejects(
-    step("github", "transition", after, { to_stage: "merged", binding: head }),
-    /stale_binding/,
-  );
-  // A webhook observed before the replan cannot rebind the old head.
-  await step("github", "set_head", after, {
-    head_sha: head,
-    observed_at: beforeReplan,
-  });
-  assert.equal((await get(proto, "github")).head_sha, null);
-  // A push after the replan rebinds, and that PR can close the ticket.
-  const rebound = await step("github", "set_head", await get(proto, "github"), {
-    head_sha: "e".repeat(40),
-    observed_at: new Date(Date.now() + 1000).toISOString(),
-  });
-  assert.equal(rebound.head_sha, "e".repeat(40));
-  // A title-only edit keeps the head.
-  assert.equal((await get(exporter, "github")).head_sha, head);
-  assert.equal(res.version, item.version + 1);
+  const after = await get(exporter, "github");
+  assert.equal(after.title, "Export (renamed)");
+  assert.deepEqual(after.blocked_by, []);
+  assert.equal(after.head_sha, head);
+  assert.equal(after.spec_version, withCode.spec_version);
+  assert.equal(res.tickets.length, 2);
 });
 
 test("the same ticket cannot be updated twice in one call, however its id is cased", async () => {
