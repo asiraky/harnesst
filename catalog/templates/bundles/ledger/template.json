@@ -28,6 +28,7 @@
     "harnesst/ledger-setup/supabase/migrations/20260917000015_lease_view.sql",
     "harnesst/ledger-setup/supabase/migrations/20260917000016_compact_item_view.sql",
     "harnesst/ledger-setup/supabase/migrations/20260917000017_request_changes.sql",
+    "harnesst/ledger-setup/supabase/migrations/20260917000018_replan_tickets.sql",
     "harnesst/ledger-setup/supabase/mint-actors.sql"
   ],
   "assistantSkill": "assistant-skill.md",

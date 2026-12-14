@@ -54,6 +54,10 @@ for (const [source, destination] of [
     "0017_request_changes.sql",
     "supabase/migrations/20260917000017_request_changes.sql",
   ],
+  [
+    "0018_replan_tickets.sql",
+    "supabase/migrations/20260917000018_replan_tickets.sql",
+  ],
   ["supabase/config.toml", "supabase/config.toml"],
   ["0003_workflow.sql", "supabase/migrations/20260917000003_workflow.sql"],
   [
