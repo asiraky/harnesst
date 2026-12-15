@@ -4,17 +4,11 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { hashEdnToken, mintEdnToken } from "~/auth/edn-token.server";
 import { db } from "~/db/client.server";
 import { externalAgentKeys, externalAgents } from "~/db/schema";
+import type { Tx } from "~/provisioners/state.server";
 
 import { createExternalAgentOnChart } from "./chart.server";
+import type { ExternalAgentInput } from "./external-form";
 import type { ExpectedCadence } from "./types";
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-export interface ExternalAgentInput {
-  name: string;
-  software: string;
-  role: string | null;
-}
 
 async function issueKey(tx: Tx, externalAgentId: string): Promise<string> {
   const token = mintEdnToken();

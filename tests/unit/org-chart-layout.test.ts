@@ -108,6 +108,15 @@ describe("viewport", () => {
     expect(fitView({ width: 248, height: 128 }, frame).scale).toBe(1);
   });
 
+  it("fits a chart too wide for the zoom limit, and zooming out from there doesn't enlarge it", () => {
+    const huge = { width: 200 * frame.width, height: 600 };
+    const view = fitView(huge, frame);
+    expect(view.x).toBeGreaterThanOrEqual(0);
+    expect(view.x + huge.width * view.scale).toBeLessThanOrEqual(frame.width);
+    expect(zoomAt(view, { x: 0, y: 0 }, 0.5).scale).toBe(view.scale);
+    expect(zoomAt(view, { x: 0, y: 0 }, 2).scale).toBeCloseTo(view.scale * 2);
+  });
+
   it("zooms around the pointer, including at the zoom limits", () => {
     const at = { x: 700, y: 100 };
     const view = { x: 40, y: -30, scale: 0.8 };

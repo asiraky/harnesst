@@ -21,13 +21,10 @@ const PADDING = 32;
 
 /** The whole chart in the frame, never enlarged past full size. */
 export function fitView(chart: Size, frame: Size): View {
-  const scale = Math.max(
-    MIN_SCALE,
-    Math.min(
-      1,
-      (frame.width - 2 * PADDING) / chart.width,
-      (frame.height - 2 * PADDING) / chart.height,
-    ),
+  const scale = Math.min(
+    1,
+    Math.max(1, frame.width - 2 * PADDING) / chart.width,
+    Math.max(1, frame.height - 2 * PADDING) / chart.height,
   );
   // Spare height goes mostly underneath: the chart reads from the top.
   const spare = frame.height - 2 * PADDING - chart.height * scale;
@@ -44,7 +41,9 @@ export function panBy(view: View, dx: number, dy: number): View {
 
 /** Zoom while the chart under `at` (a screen point) stays put. */
 export function zoomAt(view: View, at: Point, factor: number): View {
-  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
+  // A very wide chart can be fitted below the minimum; zooming out from there stays put.
+  const min = Math.min(MIN_SCALE, view.scale);
+  const scale = Math.min(MAX_SCALE, Math.max(min, view.scale * factor));
   const ratio = scale / view.scale;
   return {
     x: at.x - (at.x - view.x) * ratio,

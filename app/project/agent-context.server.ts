@@ -85,7 +85,9 @@ export async function syncRosterFromTree(
   let { detected, allowEmpty } = detect(tree.paths);
   if (!allowEmpty && detected.length === 0) return roster;
 
-  let keepMissing = false;
+  // Nobody looked missing, so this call removes nobody: not even a member another sync registered
+  // from a newer tree since `roster` was read.
+  let mayRemove: ReadonlySet<string> = new Set();
   const names = new Set(detected.map((d) => d.name));
   // A pending rename whose new directory landed moves its row in place; that isn't a removal.
   const losesMember = roster.some(
@@ -96,16 +98,16 @@ export async function syncRosterFromTree(
     if (!fresh) return roster;
     ({ detected, allowEmpty } = detect(fresh.paths));
     if (!allowEmpty && detected.length === 0) return roster;
-    keepMissing = fresh.truncated === true;
+    if (!fresh.truncated) mayRemove = new Set(roster.map((a) => a.id));
   }
 
   const known = new Set(roster.map((a) => `${a.name}:${a.root}`));
   const nothingNew = detected.every((d) => known.has(`${d.name}:${d.root}`));
-  if (nothingNew && (keepMissing || detected.length === roster.length)) return roster;
+  if (nothingNew && (mayRemove.size === 0 || detected.length === roster.length)) return roster;
 
   return syncProjectAgents(projectId, detected, store, undefined, {
     allowEmpty,
-    keepMissing,
+    mayRemove,
   });
 }
 

@@ -16,7 +16,7 @@ export type ParsedEvent =
   | { ok: false; error: string };
 
 const MAX_KEY = 255;
-const MAX_NAME = 120;
+export const MAX_EVENT_NAME = 120;
 /** Beyond this a number is a bug in the sender, and one of them would swamp every total. */
 const MAX_AMOUNT = 1_000_000_000;
 /** How far ahead a sender's clock may run. */
@@ -79,7 +79,7 @@ export function parseEventBody(value: unknown, now: Date = new Date()): ParsedEv
       ok: true,
       event: {
         key: text(body.key, "key", MAX_KEY),
-        event: text(body.event, "event", MAX_NAME),
+        event: text(body.event, "event", MAX_EVENT_NAME),
         status: body.status as EventStatus,
         quantity: amount(body.quantity, "quantity"),
         revenue: optionalAmount(body.revenue, "revenue"),

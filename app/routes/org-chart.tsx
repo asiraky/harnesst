@@ -34,9 +34,10 @@ import {
   updatePerson,
   type PersonInput,
 } from "~/value/chart.server";
+import { MAX_DETAIL, parseExternalAgent } from "~/value/external-form";
 import { connectExternalAgent, updateExternalAgent } from "~/value/external.server";
 import { loadOrgChartPage, type ChartCard } from "~/value/org-chart-page.server";
-import { requireWorkspaceMember } from "~/value/viewer.server";
+import { requireWorkspaceMember, type WorkspaceMember } from "~/value/viewer.server";
 import type { Route } from "./+types/org-chart";
 
 export const loader = (args: LoaderFunctionArgs) =>
@@ -49,7 +50,6 @@ export const loader = (args: LoaderFunctionArgs) =>
     { ensureSignedIn: true },
   );
 
-const MAX_TEXT = 120;
 const MAX_INITIALS = 4;
 
 /** Something in the form the user can put right. */
@@ -57,8 +57,8 @@ class FormError extends Error {}
 
 function optionalText(form: FormData, name: string, label: string): string | null {
   const value = String(form.get(name) ?? "").trim();
-  if (value.length > MAX_TEXT) {
-    throw new FormError(`${label} can be at most ${MAX_TEXT} characters.`);
+  if (value.length > MAX_DETAIL) {
+    throw new FormError(`${label} can be at most ${MAX_DETAIL} characters.`);
   }
   return value || null;
 }
@@ -80,7 +80,7 @@ function parsePerson(form: FormData): PersonInput {
 }
 
 async function editChart(
-  { orgId, userId }: { orgId: string; userId: string },
+  { orgId, userId }: WorkspaceMember,
   form: FormData,
 ): Promise<ChartActionResult> {
   const id = (name: string) => String(form.get(name) ?? "");
@@ -105,11 +105,9 @@ async function editChart(
       return { ok: true };
     }
     case "connect-external": {
-      const input = {
-        name: requiredText(form, "name", "Name"),
-        software: requiredText(form, "software", "Software"),
-        role: optionalText(form, "role", "Role"),
-      };
+      const parsed = parseExternalAgent(form);
+      if (!parsed.ok) throw new FormError(parsed.error);
+      const input = parsed.details;
       const parentId = id("parentId");
       const agent = await connectExternalAgent(orgId, parentId, input);
       await audit("external_agent_connected", agent.id, {

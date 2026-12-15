@@ -32,7 +32,12 @@ export function UnplacedBanner({ unplaced }: { unplaced: UnplacedAgent[] }) {
       >
         {shown.map((agent) => (
           <li key={agent.id} className="max-w-full truncate" title={agent.from}>
-            {agent.name}
+            <Link
+              to={`/org-chart/agents/${agent.id}`}
+              className="underline-offset-4 hover:text-foreground hover:underline max-md:inline-block max-md:py-3"
+            >
+              {agent.name}
+            </Link>
           </li>
         ))}
       </ul>

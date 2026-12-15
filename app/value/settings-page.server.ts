@@ -12,6 +12,7 @@ import { getValueSettings, saveValueSettings } from "./settings.server";
 import { localDate } from "./time";
 import { getWorkspaceTimezone } from "./timezone.server";
 import { DEFAULT_VALUE_SETTINGS, type EventStatus, type ValueSettings } from "./types";
+import type { WorkspaceMember } from "./viewer.server";
 
 /** The last event's own figures, which the preview prices with the settings on screen. */
 export interface PreviewEvent {
@@ -94,7 +95,7 @@ export async function loadValueSettingsPage(
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
 export async function saveValueSettingsForm(
-  member: { orgId: string; userId: string },
+  member: WorkspaceMember,
   agent: WorkspaceAgent,
   form: FormData,
 ): Promise<SaveResult> {

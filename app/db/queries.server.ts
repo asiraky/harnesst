@@ -213,9 +213,9 @@ async function rewriteMemberDraftPaths(
  * the root member's human-given name survives detection.
  *
  * Pruning is irreversible (environments, secrets and recorded events go with the row), so a caller
- * whose tree may be incomplete or out of date passes `keepMissing`: members are added and renamed
- * as usual, and nobody is removed. Anything holding a tree it can't
- * vouch for goes through `syncRosterFromTree`, which settles it.
+ * names the members its tree can speak for in `mayRemove`; anyone else is kept. An empty set adds
+ * and renames as usual and removes nobody. Anything holding a tree it can't vouch for goes through
+ * `syncRosterFromTree`, which settles it.
  *
  * This is also the SHIP POINT for pending install secrets (PLAN-SECRETS-REWORK §4.4): a
  * new-member install holds its secrets sealed until the member's agents row exists — which
@@ -227,7 +227,7 @@ export async function syncProjectAgents(
   roster: { name: string; root: string }[],
   store: DataStore = getRuntime().data,
   deployTarget?: DeployTarget,
-  options?: { allowEmpty?: boolean; keepMissing?: boolean },
+  options?: { allowEmpty?: boolean; mayRemove?: ReadonlySet<string> },
 ): Promise<Agent[]> {
   const existing = await store.agents.listByProject(projectId);
   const existingNames = new Set(existing.map((a) => a.name));
@@ -272,19 +272,16 @@ export async function syncProjectAgents(
   // infra. Tear it down FIRST, best-effort, exactly like deleteTeamEnvironment. Renamed rows
   // were mapped in place above, so a landed rename never reads as a removal here.
   const finalRoster = withPreservedNames(existing, roster);
-  if (options?.keepMissing) {
-    const names = new Set(finalRoster.map((m) => m.name));
-    const renamed = new Set(renames.map((r) => r.id));
-    for (const member of existing) {
-      if (member.kind !== "member" || renamed.has(member.id) || names.has(member.name)) continue;
-      finalRoster.push({ name: member.name, root: member.root });
-    }
-  }
+  let pruned: Agent[] = [];
   if (roster.length > 0 || options?.allowEmpty) {
     const keep = new Set(finalRoster.map((m) => m.name));
     const renamedIds = new Set(renames.map((r) => r.id));
-    const pruned = existing.filter(
-      (a) => a.kind === "member" && !renamedIds.has(a.id) && !keep.has(a.name),
+    pruned = existing.filter(
+      (a) =>
+        a.kind === "member" &&
+        !renamedIds.has(a.id) &&
+        !keep.has(a.name) &&
+        (!options?.mayRemove || options.mayRemove.has(a.id)),
     );
     if (pruned.length > 0) {
       const target = deployTarget ?? getRuntime().deployTarget;
@@ -299,7 +296,11 @@ export async function syncProjectAgents(
     }
   }
 
-  const agents = await store.agents.syncRoster(projectId, finalRoster, options);
+  // Exactly the members torn down above: one registered since `existing` was read stays.
+  const agents = await store.agents.syncRoster(projectId, finalRoster, {
+    allowEmpty: options?.allowEmpty,
+    mayRemove: new Set(pruned.map((a) => a.id)),
+  });
   // A new member inherits the team's full env set here — this converge is what guarantees no
   // member is left existing in one environment but not another.
   await ensureTeamEnvironments(projectId, { store });

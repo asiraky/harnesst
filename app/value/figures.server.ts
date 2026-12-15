@@ -34,17 +34,17 @@ export interface EventScope {
   range?: DateRange;
 }
 
-const startOfDay = (date: LocalDate, timeZone: string) =>
-  sql`(${date}::timestamp at time zone ${timeZone})`;
-
 function counted({ orgId, timeZone, agentId, managerId, range }: EventScope): SQL | undefined {
+  // Compared as local dates. Turning a local midnight into an instant goes wrong in the zones where
+  // clocks change at midnight, which have days with two of them or none.
+  const day = sql`(${e.occurredAt} at time zone ${timeZone})::date`;
   return and(
     eq(e.orgId, orgId),
     eq(e.live, true),
     agentId ? eq(e.subjectId, agentId) : undefined,
     managerId ? sql`${e.reportingLine} @> array[${managerId}]::text[]` : undefined,
-    range?.from ? sql`${e.occurredAt} >= ${startOfDay(range.from, timeZone)}` : undefined,
-    range?.to ? sql`${e.occurredAt} < ${startOfDay(range.to, timeZone)}` : undefined,
+    range?.from ? sql`${day} >= ${range.from}::date` : undefined,
+    range?.to ? sql`${day} < ${range.to}::date` : undefined,
   );
 }
 

@@ -302,6 +302,11 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
     const chart = await import("~/value/chart.server");
     const { saveValueSettings } = await import("~/value/settings.server");
     const { loadManagerPage } = await import("~/value/manager-page.server");
+    const { loadOrgChartPage } = await import("~/value/org-chart-page.server");
+    const costOnlyCard = async (agentId: string) =>
+      (await loadOrgChartPage(orgId)).cards.some(
+        (card) => card.kind === "agent" && card.agentId === agentId && card.costOnly,
+      );
     try {
       const worker = await agent("worker");
       const checker = await agent("checker");
@@ -319,6 +324,11 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
         revenue: 100,
         tokenCost: 4,
       });
+      expect(await costOnlyCard(checker.id)).toBe(true);
+
+      // Value earned before the switch stays on this month's card.
+      await saveValueSettings(orgId, worker.ref, { ...RATES, trackValue: false });
+      expect(await costOnlyCard(worker.id)).toBe(false);
     } finally {
       await cleanup();
     }
@@ -469,6 +479,68 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
       expect(utc.figures.revenue).toBe(10);
       expect(utc.trend.at(-1)).toEqual({ week: "2026-06-01", net: 0 });
       expect(utc.trend.at(-2)).toEqual({ week: "2026-05-25", net: 10 });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("starts a day at its first midnight when the clocks go back over it", async () => {
+    const { orgId, agent, cleanup } = await setup();
+    const { mintAgentEventKey } = await import("~/value/agent-key.server");
+    const { loadAgentOverview } = await import("~/value/agent-page.server");
+    try {
+      const a = await agent("listings");
+      // Havana runs 00:00 to 01:00 on 1 November 2020 twice. This is the first time through.
+      await send(mintAgentEventKey(a.environmentId), {
+        occurredAt: "2020-11-01T00:30:00-04:00",
+        revenue: 10,
+      });
+      const figures = async (now: string) =>
+        (await loadAgentOverview(orgId, a.id, "this-month", "America/Havana", new Date(now)))
+          .figures.revenue;
+      expect(await figures("2020-11-15T12:00:00Z")).toBe(10);
+      expect(await figures("2020-10-15T12:00:00Z")).toBe(0);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("refuses a key revoked while its request was still arriving", async () => {
+    const { orgId, cleanup } = await setup();
+    const { connectExternalAgent, revokeExternalAgentKey } = await import(
+      "~/value/external.server"
+    );
+    const { addPerson } = await import("~/value/chart.server");
+    const { listAgentEvents } = await import("~/value/agent-page.server");
+    const { action } = await import("~/routes/api.events");
+    try {
+      const boss = await addPerson(orgId, null, person("Ceo"));
+      const scout = { name: "Scout", software: "HubSpot", role: null };
+      const { id, key } = await connectExternalAgent(orgId, boss, scout);
+      const event = {
+        key: "slow",
+        event: "contact.added",
+        status: "succeeded",
+        quantity: 1,
+        occurredAt: new Date().toISOString(),
+      };
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          await revokeExternalAgentKey(id);
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(event)));
+          controller.close();
+        },
+      });
+      const request = new Request("http://localhost/api/events", {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}` },
+        body,
+        duplex: "half",
+      } as RequestInit);
+      await expect(
+        Promise.resolve(action({ request, params: {} } as unknown as Parameters<typeof action>[0])),
+      ).rejects.toMatchObject({ init: { status: 401 } });
+      expect((await listAgentEvents(id, { limit: 10 })).total).toBe(0);
     } finally {
       await cleanup();
     }

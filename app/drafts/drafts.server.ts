@@ -440,7 +440,7 @@ function addMissingEventsModules(
  * #336 changed new scaffolds to `.js`, but repos published before that fix still contain an
  * extensionless `../harnesst/model` import. Restage those generated modules whenever the member
  * next publishes so the production repair is deploy → publish, with no hand-edited generated
- * source required.
+ * source required. Members without the generated events module get one here too (#435).
  */
 export async function normalizeOrgModelImportDrafts(
   input: NormalizeInput,

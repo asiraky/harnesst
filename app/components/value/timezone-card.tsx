@@ -58,7 +58,7 @@ export function TimezoneCard({
               </select>
             </div>
             <Button type="submit" disabled={saving} className="max-sm:min-h-11">
-              {saving ? "Saving..." : "Save"}
+              {saving ? "Saving…" : "Save"}
             </Button>
           </Form>
         ) : (

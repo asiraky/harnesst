@@ -70,12 +70,12 @@ export interface AgentRepo {
    * Reconcile the roster with the repo's detected layout: upsert by (project, name) —
    * updating `root` when a member moved — and delete members no longer present. Only rows with
    * `kind === 'member'` are pruned; internal rows (the assistant) are never in the detected
-   * roster and survive every sync.
+   * roster and survive every sync. `mayRemove` limits the delete to those agent ids.
    */
   syncRoster(
     projectId: string,
     roster: { name: string; root: string }[],
-    options?: { allowEmpty?: boolean },
+    options?: { allowEmpty?: boolean; mayRemove?: ReadonlySet<string> },
   ): Promise<Agent[]>;
   /**
    * Rename a member IN PLACE — updates `name` (and `root`, which moves with the directory) while

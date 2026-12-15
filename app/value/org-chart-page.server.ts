@@ -7,6 +7,7 @@ import { agentReportingLines, agentValueSettings } from "~/db/schema";
 import { listWorkspaceAgents, type WorkspaceAgent } from "./agents.server";
 import { initialsFor, reportingLine, type ChartNode } from "./chart";
 import { listChartNodes } from "./chart.server";
+import { isCostOnly } from "./event-view";
 import { figuresByAgent, figuresByManager, lastRuns } from "./figures.server";
 import { externalAgentHealth } from "./health.server";
 import { periodRange } from "./time";
@@ -84,7 +85,7 @@ export async function loadOrgChartPage(
   const timezone = await getWorkspaceTimezone(orgId);
   const { timeZone } = timezone;
   const scope = { orgId, timeZone, range: periodRange("this-month", now, timeZone) };
-  const [nodes, agents, byAgent, byManager, runs, health, managers, costOnlyRows] =
+  const [nodes, agents, byAgent, byManager, runs, health, managers, trackingRows] =
     await Promise.all([
       listChartNodes(orgId),
       listWorkspaceAgents(orgId),
@@ -98,7 +99,7 @@ export async function loadOrgChartPage(
         .from(agentValueSettings)
         .where(eq(agentValueSettings.orgId, orgId)),
     ]);
-  const costOnly = new Set(costOnlyRows.filter((r) => !r.trackValue).map((r) => r.id));
+  const trackingOff = new Set(trackingRows.filter((r) => !r.trackValue).map((r) => r.id));
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const agentCounts = new Map<string, number>();
@@ -129,6 +130,7 @@ export async function loadOrgChartPage(
     const agent = agentById.get(node.subjectId ?? "");
     if (!agent) continue;
     agentById.delete(agent.id);
+    const figures = byAgent.get(agent.id) ?? EMPTY_FIGURES;
     cards.push({
       ...base,
       kind: "agent",
@@ -137,8 +139,8 @@ export async function loadOrgChartPage(
       name: agent.name,
       role: agent.external ? agent.external.role : node.title,
       software: agent.external?.software ?? null,
-      costOnly: costOnly.has(agent.id),
-      figures: byAgent.get(agent.id) ?? EMPTY_FIGURES,
+      costOnly: isCostOnly({ trackValue: !trackingOff.has(agent.id) }, figures),
+      figures,
       lastRun: runs.get(agent.id) ?? null,
       health: health.get(agent.id) ?? null,
     });

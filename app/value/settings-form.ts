@@ -1,4 +1,5 @@
 /** Parses the Value settings form. Client-safe: the live preview runs it on every keystroke. */
+import { MAX_EVENT_NAME } from "./event-body";
 import { VALUE_BASES, type ValueBasis, type ValueSettings } from "./types";
 
 export type ParsedSettings =
@@ -20,7 +21,9 @@ export function parseValueSettings(form: FormData): ParsedSettings {
   const eventName = text("eventName");
   const unit = text("unit");
   const basis = text("valueBasis");
-  if (eventName.length > 120) errors.push("Event name can be at most 120 characters.");
+  if (eventName.length > MAX_EVENT_NAME) {
+    errors.push(`Event name can be at most ${MAX_EVENT_NAME} characters.`);
+  }
   if (unit.length > 60) errors.push("Unit can be at most 60 characters.");
   if (!(VALUE_BASES as readonly string[]).includes(basis)) errors.push("Pick a value basis.");
   const settings: ValueSettings = {

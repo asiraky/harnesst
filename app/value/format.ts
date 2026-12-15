@@ -6,6 +6,12 @@ import type { LocalDate } from "./time";
 
 const LOCALE = "en-AU";
 
+const CENTS = new Intl.NumberFormat(LOCALE, {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const DOLLARS = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+
 /** "$1,234.50 AUD"; `whole` drops the cents for headline figures. */
 export function formatAud(
   amount: number,
@@ -13,10 +19,7 @@ export function formatAud(
 ): string {
   // A sub-dollar amount keeps its cents: "$0" would read as nothing.
   const digits = whole && Math.abs(amount) >= 1 ? 0 : 2;
-  const text = new Intl.NumberFormat(LOCALE, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(Math.abs(amount));
+  const text = (digits ? CENTS : DOLLARS).format(Math.abs(amount));
   // Below a hundredth of a cent it is float dust, not money.
   const value = Math.abs(amount) < 0.0001 ? 0 : amount;
   const tiny = value !== 0 && !/[1-9]/.test(text);
@@ -32,8 +35,10 @@ export function formatTokenCost(
   return cost === null ? "Not reported" : formatAud(cost, options);
 }
 
+const QUANTITY = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+
 export function formatQuantity(quantity: number): string {
-  return new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 }).format(quantity);
+  return QUANTITY.format(quantity);
 }
 
 /** Minutes as hours: "2 h", "0.3 h", "1,204 h". */

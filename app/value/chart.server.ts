@@ -14,6 +14,7 @@ import {
   projects,
   type OrgNode,
 } from "~/db/schema";
+import type { Tx } from "~/provisioners/state.server";
 
 import { subjectColumns } from "./agents.server";
 import {
@@ -24,8 +25,6 @@ import {
   reportingLine,
 } from "./chart";
 import type { AgentRef } from "./types";
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface PersonInput {
   name: string;

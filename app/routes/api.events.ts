@@ -21,11 +21,12 @@ const refuse = (status: number, error: string) => data({ ok: false, error }, { s
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") throw refuse(405, "Send a POST request.");
 
+  // Body first: a key revoked while a slow body was still arriving must not get its event in.
+  const body = await readBoundedBody(request, MAX_BODY_BYTES);
   const token = ednBearerToken(request);
   const sender = token ? await resolveEventSender(token) : null;
   if (!sender) throw refuse(401, "This key is missing, wrong or revoked.");
 
-  const body = await readBoundedBody(request, MAX_BODY_BYTES);
   if (body.over) throw refuse(413, "The event is too large.");
   let value: unknown;
   try {

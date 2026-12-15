@@ -76,6 +76,14 @@ describe("syncRosterFromTree", () => {
     expect(await members()).toEqual(["a_otto:otto"]);
   });
 
+  it("keeps a member another request registered after this one read the roster", async () => {
+    const roster = (await store.agents.listByProject(PROJECT)).filter((a) => a.name === "ivy");
+    const tree = { paths: [file("quinn")] };
+    await syncRosterFromTree(PROJECT, { roster, isTeam: true }, tree, store, async () => tree);
+    const names = (await store.agents.listByProject(PROJECT)).map((a) => a.name).sort();
+    expect(names).toEqual(["otto", "quinn"]);
+  });
+
   it("lands a pending rename in place without needing a second read", async () => {
     await store.agents.setPendingName("a_otto", "oscar");
     const readTree = await sync({ paths: [file("ivy"), file("oscar")] }, null);
@@ -90,7 +98,7 @@ describe("syncRosterFromTree", () => {
   });
 });
 
-describe("syncProjectAgents with keepMissing", () => {
+describe("syncProjectAgents with a limited removal list", () => {
   it("leaves an absent member's environment running while applying the rest", async () => {
     store.seedEnvironment({ id: "env_otto", projectId: PROJECT, agentId: "a_otto", name: "production" });
     await store.agents.setPendingName("a_ivy", "iris");
@@ -100,7 +108,7 @@ describe("syncProjectAgents with keepMissing", () => {
       [{ name: "iris", root: "agents/iris/agent" }],
       store,
       undefined,
-      { keepMissing: true },
+      { mayRemove: new Set() },
     );
 
     expect(await members()).toEqual(["a_ivy:iris", "a_otto:otto"]);

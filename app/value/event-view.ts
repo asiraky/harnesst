@@ -53,8 +53,8 @@ export function toEventRow(event: AgentEvent): EventRow {
 }
 
 // Rates can be fractions of a cent, so they are never rounded to one.
-const rate = (value: number) =>
-  new Intl.NumberFormat("en-AU", { maximumFractionDigits: 6 }).format(value);
+const RATE = new Intl.NumberFormat("en-AU", { maximumFractionDigits: 6 });
+const rate = (value: number) => RATE.format(value);
 
 /** The rates an event was priced with: "0.25 min × $60/h, $0 per property". */
 export function ratesApplied(

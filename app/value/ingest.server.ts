@@ -143,7 +143,7 @@ export async function recordAgentEvent(
     live: sender.live,
     ...(eventName && eventName !== incoming.event
       ? {
-          warning: `This agent is set up to send "${eventName}", not "${incoming.event}". The event was still counted.`,
+          warning: `This agent is set up to send "${eventName}", not "${incoming.event}". The event was accepted anyway.`,
         }
       : {}),
   };

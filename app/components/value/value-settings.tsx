@@ -13,6 +13,7 @@ import { Label } from "~/components/ui/label";
 import { SendRequestExample } from "~/components/value/send-request";
 import { SELECT_CLASS } from "~/components/value/select-class";
 import { netValue, priceEvent } from "~/value/calc";
+import { MAX_EVENT_NAME } from "~/value/event-body";
 import { ratesApplied } from "~/value/event-view";
 import { formatAud, formatDateTime, formatQuantity, formatTokenCost } from "~/value/format";
 import { parseValueSettings, type ParsedSettings } from "~/value/settings-form";
@@ -164,7 +165,7 @@ export function ValueSettingsPanels({ page }: { page: ValueSettingsPage }) {
                   name="eventName"
                   defaultValue={settings.eventName ?? ""}
                   placeholder="listings.checked"
-                  maxLength={120}
+                  maxLength={MAX_EVENT_NAME}
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -229,7 +230,7 @@ export function ValueSettingsPanels({ page }: { page: ValueSettingsPage }) {
             )}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button type="submit" disabled={saving} className="max-sm:min-h-11">
-                {saving ? "Saving..." : "Save"}
+                {saving ? "Saving…" : "Save"}
               </Button>
               <p role="status" className="text-sm text-muted-foreground">
                 {result?.ok

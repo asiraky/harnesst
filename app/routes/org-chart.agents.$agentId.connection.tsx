@@ -261,7 +261,7 @@ function DetailsPanel({ agent }: { agent: LoaderData["agent"] }) {
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="submit" disabled={saving} className="max-sm:min-h-11">
-            {saving ? "Saving..." : "Save"}
+            {saving ? "Saving…" : "Save"}
           </Button>
           <p role="status" className="text-sm text-muted-foreground">
             {result?.ok ? "Saved." : ""}
