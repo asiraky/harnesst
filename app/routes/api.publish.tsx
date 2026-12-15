@@ -28,7 +28,7 @@ import { user } from "~/db/auth-schema";
 import { db } from "~/db/client.server";
 import { listAgents } from "~/db/queries.server";
 import { agents as agentsTable, deployments, environments, releases } from "~/db/schema";
-import { listTeamEnvNames } from "~/deploy/environments.server";
+import { listTeamEnvNames, pickLiveEnvironment } from "~/deploy/environments.server";
 import { shipRepoHead } from "~/deploy/ship.server";
 import { discardDrafts, getDraft, listDrafts } from "~/drafts/drafts.server";
 import { getAgentSource } from "~/github/cached.server";
@@ -394,12 +394,7 @@ export async function action(args: ActionFunctionArgs) {
       // start the whole team. Env resolution follows §2.8 and persists the answer.
       ensureWorkerStarted();
       const envNames = await listTeamEnvNames(project.id);
-      let envName =
-        project.liveEnvironmentName && envNames.includes(project.liveEnvironmentName)
-          ? project.liveEnvironmentName
-          : envNames.length === 1
-            ? envNames[0]
-            : null;
+      let envName = pickLiveEnvironment(project.liveEnvironmentName, envNames);
       if (!envName) {
         const requested = String(form.get("env") ?? "").trim();
         if (!requested || !envNames.includes(requested)) {

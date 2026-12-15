@@ -82,3 +82,12 @@ export const EMPTY_FIGURES: Figures = {
   succeeded: 0,
   uncosted: 0,
 };
+
+/** The newest live event, which is all "last run" can mean for an agent that runs plain code. */
+export interface LastRun {
+  status: EventStatus;
+  occurredAt: Date;
+}
+
+/** Why an external agent needs attention. Harnesst can't see inside the other software. */
+export type ConnectionHealth = "overdue" | "key_revoked";

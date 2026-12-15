@@ -97,6 +97,18 @@ export async function listTeamEnvNames(
 }
 
 /**
+ * The environment Publish deploys into, as far as it is known without asking: the saved answer
+ * while it still names a real environment, else the only one there is.
+ */
+export function pickLiveEnvironment(
+  saved: string | null,
+  names: readonly string[],
+): string | null {
+  if (saved && names.includes(saved)) return saved;
+  return names.length === 1 ? names[0] : null;
+}
+
+/**
  * Create an environment NAME for the team: one row per member agent. Swallows the (agent, name)
  * unique violation per member so it doubles as idempotent drift repair (a member that already
  * has the name is left as-is). One audit record for the whole team op.
