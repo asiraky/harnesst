@@ -16,7 +16,7 @@ import { netValue, priceEvent } from "~/value/calc";
 import { MAX_EVENT_NAME } from "~/value/event-body";
 import { ratesApplied } from "~/value/event-view";
 import { formatAud, formatDateTime, formatQuantity, formatTokenCost } from "~/value/format";
-import { parseValueSettings, type ParsedSettings } from "~/value/settings-form";
+import { MAX_UNIT, parseValueSettings, type ParsedSettings } from "~/value/settings-form";
 import type { PreviewEvent, SaveResult, ValueSettingsPage } from "~/value/settings-page.server";
 import { VALUE_BASES, VALUE_BASIS_LABEL, type ValueSettings } from "~/value/types";
 
@@ -178,7 +178,7 @@ export function ValueSettingsPanels({ page }: { page: ValueSettingsPage }) {
                   id="unit"
                   name="unit"
                   defaultValue={settings.unit}
-                  maxLength={60}
+                  maxLength={MAX_UNIT}
                   autoComplete="off"
                   aria-describedby="unit-hint"
                   className="max-sm:h-11"

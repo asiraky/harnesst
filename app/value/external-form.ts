@@ -1,4 +1,5 @@
 /** Parses an external agent's details form (issue #435 §7). Client-safe. */
+import { MAX_DETAIL } from "./chart";
 import { EXPECTED_CADENCES, type ExpectedCadence } from "./types";
 
 /** What a new external agent needs; its cadence is set later, on its Connection tab. */
@@ -13,8 +14,6 @@ export interface ExternalAgentDetails extends ExternalAgentInput {
 }
 
 type Parsed<T> = { ok: true; details: T } | { ok: false; error: string };
-
-export const MAX_DETAIL = 120;
 
 const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 

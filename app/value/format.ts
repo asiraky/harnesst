@@ -10,7 +10,8 @@ const CENTS = new Intl.NumberFormat(LOCALE, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const DOLLARS = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const TENTHS = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+const WHOLE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
 
 /** "$1,234.50 AUD"; `whole` drops the cents for headline figures. */
 export function formatAud(
@@ -19,7 +20,7 @@ export function formatAud(
 ): string {
   // A sub-dollar amount keeps its cents: "$0" would read as nothing.
   const digits = whole && Math.abs(amount) >= 1 ? 0 : 2;
-  const text = (digits ? CENTS : DOLLARS).format(Math.abs(amount));
+  const text = (digits ? CENTS : WHOLE).format(Math.abs(amount));
   // Below a hundredth of a cent it is float dust, not money.
   const value = Math.abs(amount) < 0.0001 ? 0 : amount;
   const tiny = value !== 0 && !/[1-9]/.test(text);
@@ -44,9 +45,7 @@ export function formatQuantity(quantity: number): string {
 /** Minutes as hours: "2 h", "0.3 h", "1,204 h". */
 export function formatHours(minutes: number): string {
   const hours = minutes / 60;
-  return `${new Intl.NumberFormat(LOCALE, {
-    maximumFractionDigits: hours < 10 ? 1 : 0,
-  }).format(hours)} h`;
+  return `${(hours < 10 ? TENTHS : WHOLE).format(hours)} h`;
 }
 
 type DateInput = Date | string;
@@ -71,11 +70,13 @@ export function formatDay(value: DateInput, timeZone: string): string {
   }).format(new Date(value));
 }
 
+const LOCAL_DAY = new Intl.DateTimeFormat(LOCALE, {
+  timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+});
+
 /** A week or month boundary, which is already a local date: "7 Dec". */
 export function formatLocalDate(date: LocalDate): string {
-  return new Intl.DateTimeFormat(LOCALE, {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-  }).format(new Date(`${date}T00:00:00Z`));
+  return LOCAL_DAY.format(new Date(`${date}T00:00:00Z`));
 }

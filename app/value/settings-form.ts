@@ -6,6 +6,7 @@ export type ParsedSettings =
   | { ok: true; settings: ValueSettings }
   | { ok: false; error: string };
 
+export const MAX_UNIT = 60;
 const MAX_RATE = 1_000_000;
 
 export function parseValueSettings(form: FormData): ParsedSettings {
@@ -24,7 +25,7 @@ export function parseValueSettings(form: FormData): ParsedSettings {
   if (eventName.length > MAX_EVENT_NAME) {
     errors.push(`Event name can be at most ${MAX_EVENT_NAME} characters.`);
   }
-  if (unit.length > 60) errors.push("Unit can be at most 60 characters.");
+  if (unit.length > MAX_UNIT) errors.push(`Unit can be at most ${MAX_UNIT} characters.`);
   if (!(VALUE_BASES as readonly string[]).includes(basis)) errors.push("Pick a value basis.");
   const settings: ValueSettings = {
     trackValue: text("trackValue") === "on",

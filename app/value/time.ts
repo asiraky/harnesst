@@ -1,7 +1,7 @@
 /**
  * Calendar maths for agent value tracking (issue #435 §1), all in the workspace's timezone.
- * Client-safe. A period is a pair of LOCAL dates ("2026-12-01"); Postgres turns them into instants
- * with `AT TIME ZONE`, so daylight saving is its problem and not ours.
+ * Client-safe. A period is a pair of LOCAL dates ("2026-12-01"); Postgres turns an
+ * event's instant into its local date to compare, so daylight saving is its problem and not ours.
  */
 import type { ExpectedCadence } from "./types";
 

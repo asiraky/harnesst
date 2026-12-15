@@ -214,7 +214,8 @@ async function rewriteMemberDraftPaths(
  *
  * Pruning is irreversible (environments, secrets and recorded events go with the row), so a caller
  * names the members its tree can speak for in `mayRemove`; anyone else is kept. An empty set adds
- * and renames as usual and removes nobody. Anything holding a tree it can't vouch for goes through
+ * and renames as usual and removes nobody. Leaving it out lets every member missing from `roster`
+ * go, so do that only with a complete and current tree. Anything holding a tree it can't vouch for goes through
  * `syncRosterFromTree`, which settles it.
  *
  * This is also the SHIP POINT for pending install secrets (PLAN-SECRETS-REWORK §4.4): a

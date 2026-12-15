@@ -23,7 +23,7 @@ import { AppShell, PageHeader } from "~/components/shell";
 import { noindexMeta } from "~/lib/seo";
 import { recordAudit } from "~/managed/audit.server";
 import { getWorkspaceAgent } from "~/value/agents.server";
-import { buildTree, ChartRuleError, initialsFor } from "~/value/chart";
+import { buildTree, ChartRuleError, initialsFor, MAX_DETAIL, MAX_INITIALS } from "~/value/chart";
 import {
   addPerson,
   listChartNodes,
@@ -34,7 +34,7 @@ import {
   updatePerson,
   type PersonInput,
 } from "~/value/chart.server";
-import { MAX_DETAIL, parseExternalAgent } from "~/value/external-form";
+import { parseExternalAgent } from "~/value/external-form";
 import { connectExternalAgent, updateExternalAgent } from "~/value/external.server";
 import { loadOrgChartPage, type ChartCard } from "~/value/org-chart-page.server";
 import { requireWorkspaceMember, type WorkspaceMember } from "~/value/viewer.server";
@@ -49,8 +49,6 @@ export const loader = (args: LoaderFunctionArgs) =>
     },
     { ensureSignedIn: true },
   );
-
-const MAX_INITIALS = 4;
 
 /** Something in the form the user can put right. */
 class FormError extends Error {}

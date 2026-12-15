@@ -7,7 +7,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { cn } from "~/lib/utils";
-import { initialsFor } from "~/value/chart";
+import { initialsFor, MAX_DETAIL, MAX_INITIALS } from "~/value/chart";
 
 /** What the org chart route's action answers with. */
 export type ChartActionResult =
@@ -92,7 +92,7 @@ export function Field({
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
-        maxLength={120}
+        maxLength={MAX_DETAIL}
         autoComplete="off"
         aria-describedby={hint ? `${id}-hint` : undefined}
         {...input}
@@ -139,11 +139,11 @@ export function PersonFields({
       <Field
         label="Initials (optional)"
         name="initials"
-        maxLength={4}
+        maxLength={MAX_INITIALS}
         className="w-24"
         placeholder={initialsFor(name)}
         defaultValue={ownInitials}
-        hint="Up to 4 characters. Taken from the name if left blank."
+        hint={`Up to ${MAX_INITIALS} characters. Taken from the name if left blank.`}
       />
     </>
   );

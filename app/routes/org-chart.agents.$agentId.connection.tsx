@@ -27,7 +27,8 @@ import { OneTimeKey } from "~/components/value/one-time-key";
 import { SELECT_CLASS } from "~/components/value/select-class";
 import { SendRequestExample } from "~/components/value/send-request";
 import { recordAudit } from "~/managed/audit.server";
-import { MAX_DETAIL, parseExternalAgentDetails } from "~/value/external-form";
+import { MAX_DETAIL } from "~/value/chart";
+import { parseExternalAgentDetails } from "~/value/external-form";
 import {
   deleteExternalAgent,
   getExternalAgentKey,
@@ -167,7 +168,7 @@ function Connection({ agent, keyInfo, eventName, timeZone, request }: LoaderData
                 <ConfirmDialog
                   trigger={
                     <Button variant="outline" disabled={busy} className="max-sm:min-h-11">
-                      {pending === "rotate-key" ? "Rotating..." : "Rotate key"}
+                      {pending === "rotate-key" ? "Rotating…" : "Rotate key"}
                     </Button>
                   }
                   title="Rotate this key?"
@@ -178,7 +179,7 @@ function Connection({ agent, keyInfo, eventName, timeZone, request }: LoaderData
                 <ConfirmDialog
                   trigger={
                     <Button variant="outline" disabled={busy} className="max-sm:min-h-11">
-                      {pending === "revoke-key" ? "Revoking..." : "Revoke key"}
+                      {pending === "revoke-key" ? "Revoking…" : "Revoke key"}
                     </Button>
                   }
                   title="Revoke this key?"
@@ -193,7 +194,7 @@ function Connection({ agent, keyInfo, eventName, timeZone, request }: LoaderData
                 className="max-sm:min-h-11"
                 onClick={() => submit("rotate-key")}
               >
-                {busy ? "Issuing..." : "Issue a new key"}
+                {busy ? "Issuing…" : "Issue a new key"}
               </Button>
             )}
           </div>
@@ -312,7 +313,7 @@ function DeletePanel({ name }: { name: string }) {
         <ConfirmDialog
           trigger={
             <Button variant="destructive" disabled={deleting} className="max-sm:min-h-11">
-              {deleting ? "Deleting..." : "Delete agent"}
+              {deleting ? "Deleting…" : "Delete agent"}
             </Button>
           }
           title={`Delete ${name}?`}

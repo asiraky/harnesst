@@ -100,6 +100,10 @@ export function planRemoval(
   return { reports: reports.map((r) => r.id), newParentId: node.parentId };
 }
 
+/** The longest name, title, role or software a card takes, and the longest initials. */
+export const MAX_DETAIL = 120;
+export const MAX_INITIALS = 4;
+
 /** "Priya Nair" → "PN". */
 export function initialsFor(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
