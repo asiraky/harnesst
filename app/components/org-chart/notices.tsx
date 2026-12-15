@@ -69,7 +69,7 @@ export function TimezoneNote() {
   );
 }
 
-export function FirstPerson({ unplaced }: { unplaced: number }) {
+export function FirstPerson() {
   return (
     <div className="m-auto w-full max-w-sm px-4 py-8">
       <div className="mb-5">
@@ -77,10 +77,7 @@ export function FirstPerson({ unplaced }: { unplaced: number }) {
         <h2 className="text-base font-semibold tracking-tight">Start with the person at the top</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Add the person everyone reports to, normally the CEO. After that you can add people and
-          agents under them
-          {unplaced > 0 &&
-            `, including the ${unplaced === 1 ? "agent" : `${unplaced} agents`} already in this workspace`}
-          .
+          agents under them.
         </p>
       </div>
       <EditForm

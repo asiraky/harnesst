@@ -123,17 +123,22 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
     const { db, orgId, project, agent, cleanup } = await setup();
     const { environments, projects } = await import("~/db/schema");
     const { mintAgentEventKey } = await import("~/value/agent-key.server");
-    const { listAgentEvents, loadAgentOverview } = await import("~/value/agent-page.server");
+    const { listAgentEvents, loadAgentHeader, loadAgentOverview } = await import(
+      "~/value/agent-page.server"
+    );
     try {
       const a = await agent("listings");
+      expect((await loadAgentHeader(orgId, a.id))?.liveUndecided).toBe(false);
       const [staging] = await db
         .insert(environments)
         .values({ agentId: a.id, projectId: project.id, name: "staging" })
         .returning();
+      expect((await loadAgentHeader(orgId, a.id))?.liveUndecided).toBe(true);
       await db
         .update(projects)
         .set({ liveEnvironmentName: "default" })
         .where(eq(projects.id, project.id));
+      expect((await loadAgentHeader(orgId, a.id))?.liveUndecided).toBe(false);
 
       // The rehearsal first: it must not use up the live event's key.
       expect((await send(mintAgentEventKey(staging.id), { key: "k", revenue: 7 })).body).toMatchObject({

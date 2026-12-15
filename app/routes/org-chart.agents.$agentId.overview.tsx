@@ -61,7 +61,7 @@ export default function AgentOverview({ loaderData }: Route.ComponentProps) {
         }
       />
       <Panel
-        title="Recent events"
+        title="Recent events, in AUD"
         aside={
           recent.length > 0 && (
             <Link

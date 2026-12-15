@@ -223,7 +223,7 @@ export default function OrgChart({ loaderData }: Route.ComponentProps) {
           />
           <div className="-mt-4 space-y-3 pb-4">
             {!timezone.isSet && <TimezoneNote />}
-            {root && <UnplacedBanner unplaced={unplaced} />}
+            <UnplacedBanner unplaced={unplaced} />
           </div>
         </div>
         {root ? (
@@ -236,7 +236,7 @@ export default function OrgChart({ loaderData }: Route.ComponentProps) {
             </div>
           </>
         ) : (
-          <FirstPerson unplaced={unplaced.length} />
+          <FirstPerson />
         )}
       </div>
 

@@ -2,7 +2,14 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "~/db/client.server";
-import { agentEvents, agentReportingLines, orgNodes, type AgentEvent } from "~/db/schema";
+import {
+  agentEvents,
+  agentReportingLines,
+  orgNodes,
+  projects,
+  type AgentEvent,
+} from "~/db/schema";
+import { listTeamEnvNames, pickLiveEnvironment } from "~/deploy/environments.server";
 
 import { getWorkspaceAgent, type WorkspaceAgent } from "./agents.server";
 import { lastRuns, sumFigures, weeklyNet } from "./figures.server";
@@ -45,6 +52,8 @@ export interface AgentHeader {
   /** Oldest first, one entry per stretch under the same managers. */
   history: LineSpan[];
   unexpected: UnexpectedEvent[];
+  /** Nothing the agent sends counts until its repository has a live environment. */
+  liveUndecided: boolean;
 }
 
 /** How long a wrong event name stays on the agent's page after the last one arrived. */
@@ -97,6 +106,18 @@ async function reportingHistory(orgId: string, agentId: string): Promise<LineSpa
   }));
 }
 
+/** Several environments and no saved choice between them, so `resolveEventSender` counts none. */
+async function liveUndecided(projectId: string): Promise<boolean> {
+  const [[project], names] = await Promise.all([
+    db
+      .select({ saved: projects.liveEnvironmentName })
+      .from(projects)
+      .where(eq(projects.id, projectId)),
+    listTeamEnvNames(projectId),
+  ]);
+  return names.length > 0 && pickLiveEnvironment(project?.saved ?? null, names) === null;
+}
+
 export async function loadAgentHeader(
   orgId: string,
   agentId: string,
@@ -129,6 +150,7 @@ export async function loadAgentHeader(
     health: health?.get(agentId) ?? null,
     history,
     unexpected: await unexpectedEvents(agentId, settings?.eventName),
+    liveUndecided: agent.project ? await liveUndecided(agent.project.id) : false,
   };
 }
 

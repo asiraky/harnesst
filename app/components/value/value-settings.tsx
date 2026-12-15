@@ -158,7 +158,7 @@ export function ValueSettingsPanels({ page }: { page: ValueSettingsPage }) {
               <Field
                 id="eventName"
                 label="Event name"
-                hint="An event with another name still counts, with a warning on the agent's page."
+                hint="A different name doesn't stop an event from counting. It puts a warning on the agent's page."
               >
                 <Input
                   id="eventName"

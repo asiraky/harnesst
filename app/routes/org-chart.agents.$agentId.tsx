@@ -68,8 +68,8 @@ function ReportingHistory({ history, timeZone }: { history: LineSpan[]; timeZone
 }
 
 export default function AgentDashboard({ loaderData }: Route.ComponentProps) {
-  const { agent, role, node, settings, lastRun, health, history, unexpected, timezone } =
-    loaderData;
+  const { agent, role, node, settings, lastRun, health, history, timezone } = loaderData;
+  const { unexpected, liveUndecided } = loaderData;
   const { pathname } = useLocation();
   const base = `/org-chart/agents/${agent.id}`;
   const tabs = [
@@ -126,6 +126,17 @@ export default function AgentDashboard({ loaderData }: Route.ComponentProps) {
         />
         <ReportingHistory history={history} timeZone={timezone.timeZone} />
       </div>
+      {liveUndecided && (
+        <Alert className="mb-6 border-amber-500/50">
+          <TriangleAlert className="text-amber-600 dark:text-amber-500" aria-hidden />
+          <AlertTitle>No live environment chosen</AlertTitle>
+          <AlertDescription>
+            {agent.project?.name} has more than one environment, and only events from the live one
+            count. Until one is chosen, this agent&apos;s events are stored as Not live. Publish
+            asks which one it is.
+          </AlertDescription>
+        </Alert>
+      )}
       {unexpected.length > 0 && settings?.eventName && (
         <Alert className="mb-6 border-amber-500/50">
           <TriangleAlert className="text-amber-600 dark:text-amber-500" aria-hidden />
@@ -140,7 +151,7 @@ export default function AgentDashboard({ loaderData }: Route.ComponentProps) {
                 {formatDay(event.receivedAt, timezone.timeZone)})
               </span>
             ))}
-            . Those events are still counted. Change the event name in{" "}
+            . The wrong name doesn&apos;t stop an event from counting. Change it in{" "}
             <Link to={`${base}/value`}>Value settings</Link> or in the agent.
           </AlertDescription>
         </Alert>
