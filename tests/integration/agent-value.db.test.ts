@@ -222,7 +222,11 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
       expect(opsPage?.former.map((f) => [f.id, f.figures.revenue])).toEqual([[a.id, 110]]);
 
       const header = await loadAgentHeader(orgId, a.id);
-      expect(header?.history.map((h) => h.manager.id)).toEqual([ops, lead, sales]);
+      expect(header?.history.map((h) => h.line.map((m) => m.id))).toEqual([
+        [ops, ceo],
+        [lead, ops, ceo],
+        [sales, ceo],
+      ]);
       expect(header?.node?.manager.id).toBe(sales);
 
       const org = await loadOrgChartPage(orgId);
@@ -279,11 +283,13 @@ describe.runIf(LIVE)("agent value tracking against Postgres", () => {
       await chart.removeNode(orgId, ceo);
       const nodes = await chart.listChartNodes(orgId);
       expect(nodes.find((n) => n.parentId === null)?.id).toBe(next);
-      // A change above the manager is a new line, not a new manager.
-      expect((await loadAgentHeader(orgId, a.id))?.history.map((h) => h.manager.id)).toEqual([
-        ops,
-        ceo,
-        next,
+      // A change above the manager starts a new stretch too.
+      const header = await loadAgentHeader(orgId, a.id);
+      expect(header?.history.map((h) => h.line.map((m) => m.id))).toEqual([
+        [ops, ceo],
+        [ceo],
+        [next, ceo],
+        [next],
       ]);
     } finally {
       await cleanup();

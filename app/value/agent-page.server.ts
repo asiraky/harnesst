@@ -19,7 +19,8 @@ import type {
 } from "./types";
 
 export interface LineSpan {
-  manager: { id: string; name: string };
+  /** Its manager, then each manager above, up to the top of the chart. */
+  line: { id: string; name: string }[];
   from: Date;
   /** Null while it still reports there. */
   to: Date | null;
@@ -41,7 +42,7 @@ export interface AgentHeader {
   settings: ValueSettings | null;
   lastRun: LastRun | null;
   health: ConnectionHealth | null;
-  /** Oldest first, one entry per stretch under the same manager. */
+  /** Oldest first, one entry per stretch under the same managers. */
   history: LineSpan[];
   unexpected: UnexpectedEvent[];
 }
@@ -82,29 +83,18 @@ async function reportingHistory(orgId: string, agentId: string): Promise<LineSpa
       and(eq(agentReportingLines.orgId, orgId), eq(agentReportingLines.subjectId, agentId)),
     )
     .orderBy(agentReportingLines.startedAt);
-  const managerIds = [...new Set(rows.map((r) => r.line[0]).filter(Boolean))];
+  const managerIds = [...new Set(rows.flatMap((r) => r.line))];
   if (managerIds.length === 0) return [];
   const people = await db
     .select({ id: orgNodes.id, name: orgNodes.name })
     .from(orgNodes)
     .where(inArray(orgNodes.id, managerIds));
   const names = new Map(people.map((p) => [p.id, p.name ?? ""]));
-  const spans: LineSpan[] = [];
-  for (const row of rows) {
-    const id = row.line[0];
-    const last = spans.at(-1);
-    // A change higher up the line starts a new row but not a new manager.
-    if (last?.manager.id === id && last.to?.getTime() === row.startedAt.getTime()) {
-      last.to = row.endedAt;
-      continue;
-    }
-    spans.push({
-      manager: { id, name: names.get(id) ?? "" },
-      from: row.startedAt,
-      to: row.endedAt,
-    });
-  }
-  return spans;
+  return rows.map((row) => ({
+    line: row.line.map((id) => ({ id, name: names.get(id) ?? "" })),
+    from: row.startedAt,
+    to: row.endedAt,
+  }));
 }
 
 export async function loadAgentHeader(
@@ -133,7 +123,7 @@ export async function loadAgentHeader(
     timezone,
     agent,
     role: agent.external ? agent.external.role : (node?.title ?? null),
-    node: node && open ? { id: node.id, manager: open.manager } : null,
+    node: node && open ? { id: node.id, manager: open.line[0] } : null,
     settings,
     lastRun: runs.get(agentId) ?? null,
     health: health?.get(agentId) ?? null,

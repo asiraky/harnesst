@@ -4,6 +4,7 @@
  * loaders run alongside this one, so each of them checks the agent for itself.
  */
 import { TriangleAlert } from "lucide-react";
+import { Fragment } from "react";
 import { data, Link, Outlet, useLocation, type LoaderFunctionArgs } from "react-router";
 
 import { sessionLoader } from "~/auth/session.server";
@@ -45,10 +46,15 @@ function ReportingHistory({ history, timeZone }: { history: LineSpan[]; timeZone
       </summary>
       <ol className="space-y-1 border-l pl-4">
         {[...history].reverse().map((span) => (
-          <li key={`${span.manager.id}-${span.from.getTime()}`}>
-            <Link to={`/org-chart/people/${span.manager.id}`} className={LINK}>
-              {span.manager.name}
-            </Link>{" "}
+          <li key={span.from.getTime()}>
+            {span.line.map((manager, i) => (
+              <Fragment key={manager.id}>
+                {i > 0 && <span className="text-muted-foreground">, under </span>}
+                <Link to={`/org-chart/people/${manager.id}`} className={LINK}>
+                  {manager.name}
+                </Link>
+              </Fragment>
+            ))}{" "}
             <span className="text-muted-foreground">
               {span.to
                 ? `${formatDay(span.from, timeZone)} to ${formatDay(span.to, timeZone)}`
@@ -101,15 +107,14 @@ export default function AgentDashboard({ loaderData }: Route.ComponentProps) {
             {
               label: "Last run",
               value: (
-                <>
+                <span className="flex flex-wrap items-center gap-x-1.5">
                   <LastRunText lastRun={lastRun} timeZone={timezone.timeZone} />
                   {lastRun && (
                     <span className="text-muted-foreground">
-                      {" "}
                       {formatDateTime(lastRun.occurredAt, timezone.timeZone)}
                     </span>
                   )}
-                </>
+                </span>
               ),
             },
             {
