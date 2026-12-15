@@ -37,6 +37,7 @@ import { getRuntime } from "~/seams/index.server";
 import type { DeployTarget, SecretScope, SecretsProvider } from "~/seams/types";
 import { teammateRoster } from "~/team/roster.server";
 import { mintDelegationToken } from "~/team/token.server";
+import { mintAgentEventKey } from "~/value/agent-key.server";
 import { getDiscordAppConfig } from "~/discord/config.server";
 import { gatewayBaseUrl } from "~/gateway/url.server";
 import { mintGatewayToken } from "~/gateway/token.server";
@@ -143,14 +144,16 @@ function hasModelCredential(
   );
 }
 
-/** Exact connection credentials and routing coordinates reserved to harnesst. */
-function isReservedModelEnvName(name: string): boolean {
+/** Exact credentials and routing coordinates reserved to harnesst. */
+function isReservedEnvName(name: string): boolean {
   return (
     /^HARNESST_PROVIDER_.*_API_KEY$/.test(name) ||
     name === "HARNESST_MODEL_GATEWAY_URL" ||
     name === "HARNESST_MODEL_GATEWAY_TOKEN" ||
     name === "HARNESST_PROJECT_ID" ||
-    name === "HARNESST_MODEL_DIRECTIVE_SECRET"
+    name === "HARNESST_MODEL_DIRECTIVE_SECRET" ||
+    name === "HARNESST_EVENTS_URL" ||
+    name === "HARNESST_EVENTS_KEY"
   );
 }
 
@@ -435,7 +438,7 @@ export async function deployRelease(
         isTeamMember,
       ).flatMap((e) => e.secrets.filter((s) => s.generated).map((s) => s.name));
       for (const name of new Set(generatedNames)) {
-        if (isReservedModelEnvName(name)) continue;
+        if (isReservedEnvName(name)) continue;
         const ref = {
           projectId: release.projectId,
           agentId: release.agentId,
@@ -464,7 +467,7 @@ export async function deployRelease(
     // connection. Standard provider aliases retain the ordinary secret-cascade override contract
     // for legacy/custom code; harnesst's qualified generated wiring consumes exact vars only.
     for (const key of Object.keys(envVars)) {
-      if (isReservedModelEnvName(key)) delete envVars[key];
+      if (isReservedEnvName(key)) delete envVars[key];
     }
     if (project && deps.providerDeploymentEnv) {
       const providerEnv = await deps.providerDeploymentEnv(project.orgId);
@@ -525,7 +528,7 @@ export async function deployRelease(
     // A dummy exposed secret must not squat on a name harnesst later overwrites with a real provider
     // credential (or Codex gateway token), which would leak that credential into the sandbox.
     const allowlist = exposed.filter(
-      (name) => !isReservedModelEnvName(name) && name in envVars,
+      (name) => !isReservedEnvName(name) && name in envVars,
     );
     if (allowlist.length > 0)
       envVars.HARNESST_SANDBOX_ENV = allowlist.join(",");
@@ -703,6 +706,14 @@ export async function deployRelease(
     delete envVars.HARNESST_RUNS_URL;
     envVars.HARNESST_RUNS_URL = `${controlPlaneBase}/api/agent/runs`;
     envVars.HARNESST_TEAM_TOKEN ??= mintDelegationToken(dep.id);
+
+    // Agent events (issue #435): where the generated `harnesst/events.ts` reports finished work.
+    // Set for every deployment. The key names the environment rather than the deployment, so it
+    // survives a redeploy.
+    delete envVars.HARNESST_EVENTS_URL;
+    delete envVars.HARNESST_EVENTS_KEY;
+    envVars.HARNESST_EVENTS_URL = `${controlPlaneBase}/api/events`;
+    envVars.HARNESST_EVENTS_KEY = mintAgentEventKey(input.environmentId);
 
     // Auth-brokered connections (issues #30, #163): for every provider this agent holds an active
     // grant for, inject the operator client creds + sealed refresh token (`<PREFIX>_OAUTH_*`) so

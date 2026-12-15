@@ -14,6 +14,7 @@ import {
   withPreservedNames,
 } from "~/db/queries.server";
 import { detectAgentRoots, hasTeamLayout } from "~/eve/parse";
+import { fetchAgentSource } from "~/github/repo.server";
 import { getRuntime } from "~/seams/index.server";
 
 export interface AgentContext {
@@ -33,15 +34,79 @@ export function requireActiveAgent(
   if (!active) throw redirect(`/repos/${projectId}`);
 }
 
-function rosterMatches(
-  roster: Agent[],
-  detected: { name: string; root: string }[],
-): boolean {
-  const known = new Set(roster.map((a) => `${a.name}:${a.root}`));
-  return (
-    detected.length === roster.length &&
-    detected.every((d) => known.has(`${d.name}:${d.root}`))
+/** A repo listing; `truncated` when GitHub left entries out. */
+interface RepoTree {
+  paths: string[];
+  truncated?: boolean;
+}
+
+/** The default branch as it is right now, past the cache. Null when it can't be read. */
+async function readCurrentTree(
+  projectId: string,
+  store: DataStore,
+): Promise<RepoTree | null> {
+  const project = await store.projects.findById(projectId);
+  if (!project?.repoInstallationId || !project.repoOwner || !project.repoName) return null;
+  try {
+    return await fetchAgentSource(project.repoInstallationId, {
+      owner: project.repoOwner,
+      repo: project.repoName,
+    });
+  } catch (error) {
+    console.warn("[roster] couldn't re-read the repo before removing a member:", error);
+    return null;
+  }
+}
+
+/**
+ * Reconcile the stored roster with a repo tree, and return the roster as it then stands (the same
+ * array when nothing changed).
+ *
+ * Removing a member deletes its environments, secrets and recorded events for good, and the tree in
+ * hand may be a stale cache entry, an old commit or a truncated listing. So a removal is only acted
+ * on once a fresh, complete read of the default branch shows it too.
+ */
+export async function syncRosterFromTree(
+  projectId: string,
+  current: { roster: Agent[]; isTeam: boolean },
+  tree: RepoTree,
+  store: DataStore = getRuntime().data,
+  readTree: typeof readCurrentTree = readCurrentTree,
+): Promise<Agent[]> {
+  const { roster, isTeam } = current;
+  const detect = (paths: string[]) => {
+    const detected = withPreservedNames(roster, detectAgentRoots(paths));
+    return {
+      detected,
+      allowEmpty: isTeam && hasTeamLayout(paths) && detected.length === 0,
+    };
+  };
+
+  let { detected, allowEmpty } = detect(tree.paths);
+  if (!allowEmpty && detected.length === 0) return roster;
+
+  let keepMissing = false;
+  const names = new Set(detected.map((d) => d.name));
+  // A pending rename whose new directory landed moves its row in place; that isn't a removal.
+  const losesMember = roster.some(
+    (a) => !names.has(a.name) && !(a.pendingName && names.has(a.pendingName)),
   );
+  if (losesMember) {
+    const fresh = await readTree(projectId, store);
+    if (!fresh) return roster;
+    ({ detected, allowEmpty } = detect(fresh.paths));
+    if (!allowEmpty && detected.length === 0) return roster;
+    keepMissing = fresh.truncated === true;
+  }
+
+  const known = new Set(roster.map((a) => `${a.name}:${a.root}`));
+  const nothingNew = detected.every((d) => known.has(`${d.name}:${d.root}`));
+  if (nothingNew && (keepMissing || detected.length === roster.length)) return roster;
+
+  return syncProjectAgents(projectId, detected, store, undefined, {
+    allowEmpty,
+    keepMissing,
+  });
 }
 
 /** Resolve the roster + active member from a member name/id (or a form's `agent` field). */
@@ -66,7 +131,7 @@ export async function resolveAgentContext(
 }
 
 /**
- * Resolve context after reconciling the stored roster with a freshly-read repo tree, so external
+ * Resolve context after reconciling the stored roster with the caller's repo tree, so external
  * pushes/webhook misses do not leave harnesst classifying a team-layout repo as a single-agent repo.
  */
 export async function resolveSyncedAgentContext(
@@ -76,13 +141,8 @@ export async function resolveSyncedAgentContext(
   store?: DataStore,
 ): Promise<AgentContext> {
   const ctx = await resolveAgentContext(projectId, agentName, store);
-  const detected = withPreservedNames(ctx.roster, detectAgentRoots(paths));
-  const allowEmpty = ctx.isTeam && hasTeamLayout(paths) && detected.length === 0;
-  if ((!allowEmpty && detected.length === 0) || rosterMatches(ctx.roster, detected)) {
-    return ctx;
-  }
-  await syncProjectAgents(projectId, detected, store, undefined, { allowEmpty });
-  return resolveAgentContext(projectId, agentName, store);
+  const roster = await syncRosterFromTree(projectId, ctx, { paths }, store);
+  return roster === ctx.roster ? ctx : resolveAgentContext(projectId, agentName, store);
 }
 
 /** The member selector for a route: the `:agentName` path segment (auto URL-decoded). */

@@ -12,22 +12,19 @@
  */
 import { data, type ActionFunctionArgs } from "react-router";
 
-import { listAgents, syncProjectAgents } from "~/db/queries.server";
+import { listAgents } from "~/db/queries.server";
 import {
   ensureReleasesForCommit,
   findProjectByRepo,
 } from "~/deploy/controller.server";
 import { refreshTeammatesForRosterChange } from "~/deploy/teammate-refresh.server";
-import {
-  ASSISTANT_CONFIG_ROOT,
-  detectAgentRoots,
-  hasTeamLayout,
-} from "~/eve/parse";
+import { ASSISTANT_CONFIG_ROOT } from "~/eve/parse";
 import { enqueue } from "~/jobs/queue.server";
 import { LOCK_PATH } from "~/marketplace/lock";
 import { invalidateRepoSource, warmAgentSource } from "~/github/cached.server";
 import { fetchAgentSource, listCommitFiles } from "~/github/repo.server";
 import { verifyGitHubSignature } from "~/github/webhook.server";
+import { syncRosterFromTree } from "~/project/agent-context.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   const raw = await request.text();
@@ -91,18 +88,11 @@ export async function action({ request }: ActionFunctionArgs) {
         ref: payload.pull_request.merge_commit_sha,
       });
       const before = await listAgents(project.id);
-      const detected = detectAgentRoots(source.paths);
-      const after = await syncProjectAgents(
+      // GitHub can redeliver an old merge, whose commit is no longer what the branch holds.
+      const after = await syncRosterFromTree(
         project.id,
-        detected,
-        undefined,
-        undefined,
-        {
-          allowEmpty:
-            project.layout === "team" &&
-            hasTeamLayout(source.paths) &&
-            detected.length === 0,
-        },
+        { roster: before, isTeam: project.layout === "team" },
+        source,
       );
       // D7: a merge that added/removed a member must refresh the OTHER members' running
       // instances so their HARNESST_TEAMMATES reflects the new roster (image reuse, no rebuild).

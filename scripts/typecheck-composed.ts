@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 
+import { eventsImportSpecifier, eventsModuleSource } from "~/eve/events-module";
 import {
   orgModelModuleSource,
   rewriteOrgModelImports,
@@ -75,6 +76,7 @@ function baseFiles(agentName: string): FixtureFiles {
   return {
     "agent/agent.ts": scaffoldOrgModelAgentModule(agentName),
     "harnesst/model.ts": orgModelModuleSource(),
+    "harnesst/events.ts": eventsModuleSource(),
     [HARNESST_RUN_HOOK_PATH]: HARNESST_RUN_HOOK_SOURCE,
     [NOTIFY_USER_TOOL_PATH]: NOTIFY_USER_TOOL_SOURCE,
     [SESSION_WORKSPACE_CHANNEL_PATH]: SESSION_WORKSPACE_CHANNEL_SOURCE,
@@ -100,6 +102,13 @@ async function materializeMatrix(root: string): Promise<number> {
       "kitchen-sink",
       { subagentPath: "reader" },
     ),
+    "agent/lib/report.ts":
+      `import { sendAgentEvent, type AgentEvent } from '${eventsImportSpecifier(1)}';\n` +
+      "const event: AgentEvent = { key: 'k', event: 'report.sent', status: 'succeeded', quantity: 1 };\n" +
+      "export async function report(): Promise<string> {\n" +
+      "  const result = await sendAgentEvent({ ...event, occurredAt: new Date(), tokenCost: 0.4 });\n" +
+      "  return result.sent ? String(result.live) : result.reason;\n" +
+      "}\n",
     [ASK_TEAMMATE_TOOL_PATH]: ASK_TEAMMATE_TOOL_SOURCE,
     [TELL_TEAMMATE_TOOL_PATH]: TELL_TEAMMATE_TOOL_SOURCE,
   };

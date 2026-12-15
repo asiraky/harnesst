@@ -2571,6 +2571,20 @@ describe("marketplace workspace inheritance", () => {
       ),
     ).toBe(true);
   });
+  it("brings the events module along with a new agent, and never replaces one that is there", () => {
+    const eventsPath = "agents/ledger/harnesst/events.ts";
+    const stagesEvents = (over: { repoPaths?: string[]; drafts?: PlanContext["drafts"] }) =>
+      planInstall({
+        ...memberCtx(),
+        template,
+        target: { kind: "new-member", name: "ledger" },
+        ...over,
+      }).writes.some((write) => write.path === eventsPath);
+
+    expect(stagesEvents({})).toBe(true);
+    expect(stagesEvents({ repoPaths: [eventsPath] })).toBe(false);
+    expect(stagesEvents({ drafts: [{ path: eventsPath, content: "// mine" }] })).toBe(false);
+  });
   it("updates instructions but keeps occupied member and subagent modules, including staged pins", () => {
     const initial = planInstall({
       ...memberCtx(),

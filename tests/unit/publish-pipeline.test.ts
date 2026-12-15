@@ -720,7 +720,7 @@ describe("runPublish — platform-file gate (issue #254)", () => {
     expect(deps.checkBuild).not.toHaveBeenCalled();
   });
 
-  it("exempts the generated model module, which no install owns, and skips the lock read entirely for a repo with no platform files", async () => {
+  it("exempts the generated modules, which no install owns, and skips the lock read entirely for a repo with no platform files", async () => {
     seedTeam();
     await stageDrafts({ "agents/ivy/agent/agent.ts": "export default {};" });
     const task = await seedTask();
@@ -732,6 +732,7 @@ describe("runPublish — platform-file gate (issue #254)", () => {
         .mockResolvedValue([
           "agents/ivy/agent/agent.ts",
           "agents/ivy/harnesst/model.ts",
+          "agents/ivy/harnesst/events.ts",
           "agents/otto/harnesst/model.ts",
         ]),
       readRepoFile,

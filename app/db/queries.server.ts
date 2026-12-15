@@ -212,6 +212,11 @@ async function rewriteMemberDraftPaths(
  * torn down first (containers + world DBs — the row cascade can't do that), then cascade away;
  * the root member's human-given name survives detection.
  *
+ * Pruning is irreversible (environments, secrets and recorded events go with the row), so a caller
+ * whose tree may be incomplete or out of date passes `keepMissing`: members are added and renamed
+ * as usual, and nobody is removed. Anything holding a tree it can't
+ * vouch for goes through `syncRosterFromTree`, which settles it.
+ *
  * This is also the SHIP POINT for pending install secrets (PLAN-SECRETS-REWORK §4.4): a
  * new-member install holds its secrets sealed until the member's agents row exists — which
  * happens exactly here, when the merged `agents/<name>/` directory is first detected. Held
@@ -222,7 +227,7 @@ export async function syncProjectAgents(
   roster: { name: string; root: string }[],
   store: DataStore = getRuntime().data,
   deployTarget?: DeployTarget,
-  options?: { allowEmpty?: boolean },
+  options?: { allowEmpty?: boolean; keepMissing?: boolean },
 ): Promise<Agent[]> {
   const existing = await store.agents.listByProject(projectId);
   const existingNames = new Set(existing.map((a) => a.name));
@@ -267,6 +272,14 @@ export async function syncProjectAgents(
   // infra. Tear it down FIRST, best-effort, exactly like deleteTeamEnvironment. Renamed rows
   // were mapped in place above, so a landed rename never reads as a removal here.
   const finalRoster = withPreservedNames(existing, roster);
+  if (options?.keepMissing) {
+    const names = new Set(finalRoster.map((m) => m.name));
+    const renamed = new Set(renames.map((r) => r.id));
+    for (const member of existing) {
+      if (member.kind !== "member" || renamed.has(member.id) || names.has(member.name)) continue;
+      finalRoster.push({ name: member.name, root: member.root });
+    }
+  }
   if (roster.length > 0 || options?.allowEmpty) {
     const keep = new Set(finalRoster.map((m) => m.name));
     const renamedIds = new Set(renames.map((r) => r.id));

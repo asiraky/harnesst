@@ -996,6 +996,8 @@ export async function runPublish(
             connected.layout === "team" &&
             hasTeamLayout(source.paths) &&
             detected.length === 0,
+          // The tree is this very commit, so only an incomplete listing can mislead.
+          keepMissing: source.truncated,
         });
         deps.invalidateRepoSource(installationId, repo);
         // Restore the branch NAME in the warmed cache ref, never the sha.

@@ -20,12 +20,13 @@ describe("repo scaffold", () => {
   it("starts new members on the workspace model resolver, with no baked model", () => {
     const files = memberScaffold("assistant");
 
-    // The model module lands in the member's platform root — the sibling of agent/, outside
+    // The generated modules land in the member's platform root — the sibling of agent/, outside
     // every directory eve discovers and outside every path the editors will write (issue #254).
     expect(files.map((file) => file.path)).toEqual([
       "agents/assistant/agent/instructions.md",
       "agents/assistant/agent/agent.ts",
       "agents/assistant/harnesst/model.ts",
+      "agents/assistant/harnesst/events.ts",
       "agents/assistant/agent/sandbox.ts",
       "agents/assistant/package.json",
     ]);

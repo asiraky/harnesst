@@ -1,5 +1,5 @@
 /** Whether each external agent is still reporting (issue #435 §7), judged from its events alone. */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, max } from "drizzle-orm";
 
 import { db } from "~/db/client.server";
 import { agentEvents, externalAgentKeys, externalAgents } from "~/db/schema";
@@ -19,22 +19,32 @@ export async function externalAgentHealth(
       id: externalAgents.id,
       cadence: externalAgents.cadence,
       createdAt: externalAgents.createdAt,
-      hasKey: sql<boolean>`exists (select 1 from ${externalAgentKeys} where ${externalAgentKeys.externalAgentId} = ${externalAgents.id} and ${externalAgentKeys.revokedAt} is null)`,
+      activeKey: externalAgentKeys.id,
       // Arrival, not `occurredAt`: an agent that just sent last month's results is connected.
-      lastHeardMs: sql<number | null>`(select extract(epoch from max(${agentEvents.receivedAt})) * 1000 from ${agentEvents} where ${agentEvents.subjectId} = ${externalAgents.id})::float8`,
+      lastHeardAt: max(agentEvents.receivedAt),
     })
     .from(externalAgents)
+    .leftJoin(
+      externalAgentKeys,
+      and(
+        eq(externalAgentKeys.externalAgentId, externalAgents.id),
+        isNull(externalAgentKeys.revokedAt),
+      ),
+    )
+    .leftJoin(agentEvents, eq(agentEvents.subjectId, externalAgents.id))
     .where(
       and(
         eq(externalAgents.orgId, orgId),
         externalAgentId ? eq(externalAgents.id, externalAgentId) : undefined,
       ),
-    );
+    )
+    .groupBy(externalAgents.id, externalAgentKeys.id);
   const health = new Map<string, ConnectionHealth>();
   for (const row of rows) {
-    const heard = row.lastHeardMs === null ? row.createdAt : new Date(row.lastHeardMs);
-    if (!row.hasKey) health.set(row.id, "key_revoked");
-    else if (isOverdue(row.cadence, heard, now, timeZone)) health.set(row.id, "overdue");
+    if (!row.activeKey) health.set(row.id, "key_revoked");
+    else if (isOverdue(row.cadence, row.lastHeardAt ?? row.createdAt, now, timeZone)) {
+      health.set(row.id, "overdue");
+    }
   }
   return health;
 }
