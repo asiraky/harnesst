@@ -74,8 +74,10 @@ describe.runIf(LIVE)(
       const { auth } = await import("~/lib/auth.server");
       const { db } = await import("~/db/client.server");
       const { organization, user } = await import("~/db/auth-schema");
-      const { modelProviderConnections, workspaceSettings } =
+      const { modelProviderConnections, projects, workspaceSettings } =
         await import("~/db/schema");
+      const { setInvitationGrants } =
+        await import("~/auth/project-access.server");
       const { action } = await import("~/routes/settings");
 
       const suffix = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -162,6 +164,21 @@ describe.runIf(LIVE)(
             role: "member",
             organizationId: organizationId!,
           },
+        });
+        // A plain member's invitation must name a repository or acceptance is refused. The invite
+        // form stores the grant right after creating the invitation, so do the same here.
+        const [project] = await db
+          .insert(projects)
+          .values({
+            orgId: organizationId!,
+            name: "org-permission",
+            slug: "org-permission",
+          })
+          .returning({ id: projects.id });
+        await setInvitationGrants({
+          orgId: organizationId!,
+          invitationId: invitation.id,
+          grants: [{ projectId: project.id, role: "read" }],
         });
 
         const memberInvitationList = await auth.handler(
