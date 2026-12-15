@@ -67,8 +67,8 @@ const ORG_MODEL_MODULE_PATH = new RegExp(
  * `agents/<member>/harnesst/model.ts`).
  *
  * harnesst's own scaffold emits it and no marketplace install owns it (`harnesst/events.ts` is the
- * other such file), so anything reasoning about platform-file provenance from the lock has to account for it
- * separately rather than reading it as an unknown intruder.
+ * other such file), so anything reasoning about platform-file provenance from the lock has to
+ * account for it separately rather than reading it as an unknown intruder.
  */
 export function isOrgModelModulePath(path: string): boolean {
   return ORG_MODEL_MODULE_PATH.test(path);
