@@ -7,6 +7,7 @@ import { agentReportingLines, orgNodes } from "~/db/schema";
 import { listWorkspaceAgents } from "./agents.server";
 import { initialsFor } from "./chart";
 import { figuresByAgent, figuresByDirectReport, sumFigures, weeklyNet } from "./figures.server";
+import { peopleWithAgents } from "./org-chart-page.server";
 import { periodRange, trendWeeks, type LocalDate, type Period } from "./time";
 import { getWorkspaceTimezone, type WorkspaceTimezone } from "./timezone.server";
 import { EMPTY_FIGURES, type AgentSource, type Figures, type OrgNodeKind } from "./types";
@@ -20,6 +21,8 @@ export interface ReportRow {
   source: AgentSource | null;
   /** False for someone who reported here when the events arrived and doesn't now. */
   current: boolean;
+  /** Always true for an agent; for a person, whether any agent reports or once reported through them. */
+  hasDashboard: boolean;
   figures: Figures;
 }
 
@@ -40,7 +43,7 @@ export interface ManagerPage {
     name: string;
     title: string | null;
     initials: string;
-    manager: { id: string; name: string } | null;
+    manager: { id: string; name: string; hasDashboard: boolean } | null;
     /** False once they have been taken off the chart. */
     onChart: boolean;
   };
@@ -85,12 +88,13 @@ export async function loadManagerPage(
   const { timeZone } = timezone;
   const scope = { orgId, timeZone, managerId: nodeId };
   const inPeriod = { ...scope, range: periodRange(period, now, timeZone) };
-  const [figures, trend, byReport, allTime, agents, directNodes] = await Promise.all([
+  const [figures, trend, byReport, allTime, agents, dashboards, directNodes] = await Promise.all([
     sumFigures(inPeriod),
     weeklyNet(scope, trendWeeks(now, timeZone)),
     figuresByDirectReport(inPeriod),
     figuresByAgent(scope),
     listWorkspaceAgents(orgId),
+    peopleWithAgents(orgId),
     person.archivedAt
       ? []
       : db
@@ -107,6 +111,7 @@ export async function loadManagerPage(
     const shared = {
       id,
       current: current.has(id),
+      hasDashboard: agentById.has(id) || dashboards.has(id),
       figures: byReport.get(id) ?? EMPTY_FIGURES,
     };
     const agent = agentById.get(id);
@@ -165,7 +170,9 @@ export async function loadManagerPage(
       name: person.name ?? "",
       title: person.title,
       initials: person.initials || initialsFor(person.name ?? ""),
-      manager: manager ? { id: manager.id, name: manager.name ?? "" } : null,
+      manager: manager
+        ? { id: manager.id, name: manager.name ?? "", hasDashboard: dashboards.has(manager.id) }
+        : null,
       onChart: person.archivedAt === null,
     },
     figures,

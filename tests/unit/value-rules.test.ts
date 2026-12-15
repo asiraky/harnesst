@@ -264,7 +264,7 @@ describe("value settings form", () => {
     });
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     { hourlyCost: "-1" },
     { hourlyCost: "sixty" },
     { minutesPerUnit: "Infinity" },
