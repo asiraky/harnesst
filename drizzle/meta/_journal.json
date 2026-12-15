@@ -351,6 +351,13 @@
       "when": 1794979427931,
       "tag": "0049_withheld_tool_results",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797306672772,
+      "tag": "0050_agent_value_tracking",
+      "breakpoints": true
     }
   ]
 }
