@@ -260,7 +260,8 @@ describe.runIf(LIVE)("FOH delegation parking against real Postgres", () => {
         target,
         session,
         message: "blue",
-        // The stream route refuses a reply to a parked question that isn't tied to its request.
+        // Name the parked request, as the stream route requires: an answer that doesn't leaves the
+        // question pending and the delegation waiting.
         inputResponses: [{ requestId: "req_d1", text: "blue" }],
         channel: "foh",
         title: null,
