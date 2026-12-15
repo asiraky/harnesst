@@ -107,9 +107,10 @@ describe.runIf(LIVE)("FOH inbox drain against real Postgres", () => {
       surface: "foh",
     });
 
-    // Null FK-ish fields: the fake turn has no real deployment/environment behind it.
+    // Null FK fields: the fake turn has no real environment behind it. `deploymentId` is never
+    // stored here, but a new FOH conversation signs its workspace bearer over it.
     const target = {
-      deploymentId: null,
+      deploymentId: "dep_foh_drain",
       releaseId: null,
       environmentId: null,
       url: "http://fake-eve",

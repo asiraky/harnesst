@@ -159,7 +159,13 @@ describe.runIf(LIVE)("FOH delegation parking against real Postgres", () => {
         recordStart: async () => true,
         recordFinish: async () => {},
         resolveRunId: async () => null,
-        ensureLiveDeployment: async () => null,
+        // The relay re-checks even a persisted live row. The real check probes the container, so
+        // answer with the seeded live row.
+        ensureLiveDeployment: async (environmentId) => {
+          const rows =
+            await drizzleDataStore.deployments.listByEnvironment(environmentId);
+          return rows.find((d) => d.status === "live") ?? null;
+        },
         createSession: createPlaygroundSession,
         inferTitle: async ({ message }) => message,
         scheduleReattach: async () => {},
@@ -254,6 +260,8 @@ describe.runIf(LIVE)("FOH delegation parking against real Postgres", () => {
         target,
         session,
         message: "blue",
+        // The stream route refuses a reply to a parked question that isn't tied to its request.
+        inputResponses: [{ requestId: "req_d1", text: "blue" }],
         channel: "foh",
         title: null,
       }),

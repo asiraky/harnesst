@@ -56,6 +56,7 @@ import {
   recoverDeletedCodexConnection,
   resolveModelConnectionId,
 } from "~/models/provider-connections.server";
+import { buildCodexModelId, CODEX_MODEL_SPECS } from "~/models/codex-catalog";
 import { resolveTargetModel } from "~/models/agent-model-config.server";
 import {
   ownsWorkspaceModelReference,
@@ -378,6 +379,8 @@ describe.runIf(process.env.HARNESST_DB_SMOKE === "1")(
         verifiedBy: authState.userId,
         verified: true,
       };
+      // Any listed model will do; the curated list changes as upstream retires models.
+      const oldModel = buildCodexModelId(input.oldId, CODEX_MODEL_SPECS[0].slug);
       await expect(
         recoverDeletedCodexConnection({ ...input, verified: false }),
       ).rejects.toThrow("confirm");
@@ -392,22 +395,14 @@ describe.runIf(process.env.HARNESST_DB_SMOKE === "1")(
         await resolveModelConnectionId("another-workspace", input.oldId),
       ).toBe(input.oldId);
       expect(
-        await ownsWorkspaceModelReference(
-          authState.orgId,
-          `codex/${input.oldId}/gpt-5.5`,
-        ),
+        await ownsWorkspaceModelReference(authState.orgId, oldModel),
       ).toBe(true);
       expect(
-        await findWorkspaceModel(
-          authState.orgId,
-          `codex/${input.oldId}/gpt-5.5`,
-        ),
+        await findWorkspaceModel(authState.orgId, oldModel),
       ).not.toBeNull();
       const pickerModels = await listWorkspaceModels(authState.orgId);
       expect(
-        pickerModels.some(
-          (model) => model.id === `codex/${input.oldId}/gpt-5.5`,
-        ),
+        pickerModels.some((model) => model.id === oldModel),
       ).toBe(false);
       const upstream = vi.fn(
         async (_url: string | URL | Request, _options?: RequestInit) =>
@@ -426,7 +421,7 @@ describe.runIf(process.env.HARNESST_DB_SMOKE === "1")(
               authorization: `Bearer ${mintGatewayToken(authState.orgId)}`,
             },
             body: JSON.stringify({
-              model: `codex/${input.oldId}/gpt-5.5`,
+              model: oldModel,
               messages: [{ role: "user", content: "hello" }],
               stream: false,
             }),
