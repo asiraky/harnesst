@@ -349,6 +349,36 @@ as the strippable seed block, and rebinds the row's handles (dropping `resume_vi
 session is never converted — it sits completed-but-readable in the world store. One FOH conversation,
 at most two eve sessions under it; channels need zero code to participate.
 
+### 3.11 Agent value (issue #435)
+
+Agents report finished work, and harnesst prices it. The code is in `app/value/`.
+
+```
+external_agents(id, org_id, name, software, cadence)
+  └─ external_agent_keys(hashed edn_ key, revoked_at)        one active key at a time
+agent_value_settings(subject, event name, unit, rates, basis)
+agent_events(subject, live, key, quantity, …, rates and values as priced on arrival, reporting line)
+org_nodes(parent_id, person | agent | external agent)
+agent_reporting_lines(subject, chain of people, started_at, ended_at)
+```
+
+- **Two kinds of key reach `POST /api/events`.** A deployed agent gets `HARNESST_EVENTS_URL` and
+  `HARNESST_EVENTS_KEY` at deploy. Its key is `ednv_<environment id>.<HMAC>`, signed with
+  `HARNESST_SECRETS_KEY`, so nothing is stored and the key itself says which environment sent the
+  event. An external agent uses a random `edn_` key that harnesst stores hashed.
+- **Live is decided on arrival.** The environment in the key is compared with the project's live
+  environment, and the answer is stored on the event. Events that aren't live show in the agent's
+  event list and count towards nothing.
+- **Events are priced once.** Each row stores the rates and the reporting line that applied when it
+  arrived. Later changes to the settings or the chart affect later events only.
+- **A repeated key is ignored.** The unique index is `(subject, live, key)`, so a rehearsal in
+  staging can't use up the key of the live event.
+- **`harnesst/events.ts`** is the generated helper that agent code imports. It sits beside
+  `harnesst/model.ts`: the scaffold and the publish pipeline commit it, and the image build adds it
+  when the repo has none.
+- **Removing a member deletes its events.** `syncRosterFromTree` therefore removes a member only
+  after a fresh and complete read of the default branch shows it gone.
+
 ---
 
 ## 4. Per-instance dependencies (managed)
@@ -432,6 +462,10 @@ lives.
 - **Egress control** on instances/sandboxes to limit data exfiltration and SSRF.
 - **Spend/abuse** → per-tenant token + compute caps and kill-switches at the gateway.
 - **Secrets** encrypted at rest, injected at boot, never in repo or logs; assistant sees names only.
+- **Agent event keys** (issue #435). A key can only add events for one agent, and it can read
+  nothing back. A deployed agent's key is derived from its environment id, so rotating
+  `HARNESST_SECRETS_KEY` invalidates it until the next deploy. The only way to revoke one such key
+  is to delete its environment.
 - **Brokered capabilities** (issue #166) — for high-risk systems (money, destructive writes) the
   vendor credential never enters the data plane at all. A connection provider marked
   `credentialDelivery: "capability"` (Xero first) keeps its OAuth grant control-plane-side; the

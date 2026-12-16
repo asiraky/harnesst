@@ -4,7 +4,7 @@
  * regression coverage. The org-scoping mirrors the Drizzle WHERE clause (trusted at schema
  * level); this pins the logic shape and the slug-suffix behaviour.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createProject,
@@ -17,7 +17,14 @@ import {
   resolveAgentContext,
   resolveSyncedAgentContext,
 } from "~/project/agent-context.server";
+import { fetchAgentSource } from "~/github/repo.server";
 import { makeFakeStore, type FakeStore } from "../fakes/store";
+
+// A member is only removed once a fresh read of the repo confirms it (issue #435).
+vi.mock("~/github/repo.server", () => ({ fetchAgentSource: vi.fn() }));
+const REPO = { repoInstallationId: "inst_1", repoOwner: "acme", repoName: "team" };
+const repoHolds = (paths: string[]) =>
+  vi.mocked(fetchAgentSource).mockResolvedValue({ paths, files: {}, ref: "main", truncated: false });
 
 let store: FakeStore;
 const ORG_A = "org_a";
@@ -140,7 +147,11 @@ describe("agent context", () => {
   });
 
   it("syncs a stale single-agent roster from the repo's team layout", async () => {
-    const project = await createProject({ orgId: ORG_A, name: "My Team", layout: "team" }, store);
+    const project = await createProject(
+      { orgId: ORG_A, name: "My Team", layout: "team", ...REPO },
+      store,
+    );
+    repoHolds(["agents/deployer/agent/agent.ts"]);
 
     const ctx = await resolveSyncedAgentContext(
       project.id,
@@ -173,6 +184,7 @@ describe("agent context", () => {
         name: "My Team",
         layout: "team",
         roster: [{ name: "deployer", root: "agents/deployer/agent" }],
+        ...REPO,
       },
       store,
     );
@@ -185,6 +197,7 @@ describe("agent context", () => {
     const markerless = await resolveSyncedAgentContext(project.id, null, [], store);
     expect(markerless.roster.map((a) => a.name)).toEqual(["deployer"]);
 
+    repoHolds(["agents/README.md"]);
     const empty = await resolveSyncedAgentContext(
       project.id,
       null,

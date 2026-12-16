@@ -137,6 +137,20 @@ what the shipped credential code looks like):
   **after** Connect isn't covered by the immutable client — the Connections card flips to
   "reconnect needed" and one reconnect registers a fresh client (same UX as a scope change).
 
+### Reporting finished work (issue #435)
+
+Every deployment also gets `HARNESST_EVENTS_URL` and `HARNESST_EVENTS_KEY`, so an agent can report
+each finished unit of work to its Value page. Both names are reserved: a secret of the same name is
+dropped, so don't list them in a manifest. Template code never reads them itself; it calls the
+generated helper, which every member has beside `harnesst/model.ts`:
+
+```ts
+import { sendAgentEvent } from "../../harnesst/events.js"; // from agent/tools/ or agent/schedules/
+```
+
+Evals and local runs have neither variable. The helper then sends nothing and returns
+`{ sent: false, reason }`.
+
 ### Brokered capabilities (issue #166)
 
 For high-risk systems (money, destructive writes) a broad connector is the wrong shape:

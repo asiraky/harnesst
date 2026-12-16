@@ -187,6 +187,7 @@ import { LEDGER_KEYS } from "~/marketplace/provisioning";
 import { SecretsCard } from "~/components/secrets-card";
 import { SharedSecretsSection } from "~/components/shared-secrets-section";
 import { TeamLinksSection } from "~/components/team-links-section";
+import { AgentSettingsTabs } from "~/components/value/layout";
 import type { Route } from "./+types/projects.$projectId.settings";
 
 /** The fetcher-JSON secret intents delegated to ~/project/secrets.server (§6). */
@@ -1798,6 +1799,9 @@ export default function Settings({
                 : "This agent's runtime configuration — model, credentials, and team collaboration."
         }
       />
+      {(level === "member" || level === "single") && (
+        <AgentSettingsTabs base={base} active="general" />
+      )}
 
       {actionData && "error" in actionData && actionData.error && (
         <Alert variant="destructive" className="mb-6">

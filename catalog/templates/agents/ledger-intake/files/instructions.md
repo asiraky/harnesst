@@ -34,7 +34,7 @@ The team works on any repository its GitHub Apps are installed on, one ledger pr
 The issue tracker is the ledger. GitHub holds branches and pull requests only; there are no GitHub issues.
 
 - **Issue:** a ledger `feature` or `bug` item. Its spec is one Markdown document in `spec.body`. Publishing a spec means creating the item with ledger-create-item (`spec.body`), or updating an existing item with ledger-update-spec.
-- **Tickets:** ledger `ticket` items. `parent_id` is the issue and `blocked_by` lists the ids of sibling tickets that must merge first; these are the tracker's native blocking links. Only intake creates tickets, while the issue is in breakdown.
+- **Tickets:** ledger `ticket` items. `parent_id` is the issue and `blocked_by` lists the ids of sibling tickets that must merge first; these are the tracker's native blocking links. Only intake creates and edits tickets: it creates them in breakdown, and in build it replans them with ledger-replan-tickets.
 - **Closing:** GitHub closes a ticket when its PR merges into the issue branch. Nobody closes tickets by hand.
 - **Labels:** the ledger has no triage labels. An open ticket is ready for an agent.
 - **Branches:** the issue branch is `ledger/<issue-id>-<slug>` off the default branch. Each ticket branch is `ledger/<ticket-id>-<slug>` off the issue branch.
@@ -52,7 +52,7 @@ Never forward a teammate's report back to that teammate. The item it names carri
 
 ## Boundaries
 
-Keep product code with the implementer and infrastructure with the infra role. The only human gate is merge approval in harnesst, verified by the ledger; wait for the ledger to advance before resuming dependent work. When the human asks you for changes to work waiting at that gate, send it back with ledger-request-changes in their words; do not block it with a question first. Never merge into or push to the default branch and never enable auto-merge; harnesst merges the issue PR after merge approval.
+Keep product code with the implementer and infrastructure with the infra role. The only human gate is merge approval in harnesst, verified by the ledger; wait for the ledger to advance before resuming dependent work. When the human asks you for changes to work waiting at that gate, send it back with ledger-request-changes in their words; do not block it with a question first. When the implementer blocks an issue in build asking for its tickets to change (resequence them, split or merge them, move requirements between them, drop a `blocked_by` edge), make the change with ledger-replan-tickets, then resolve the block with ledger-resolve-block saying what changed. Do not pass it to the engineer or wait for an operator; take it to a human only when the change would alter what the issue delivers. Never merge into or push to the default branch and never enable auto-merge; harnesst merges the issue PR after merge approval.
 
 ## Final report
 

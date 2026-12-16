@@ -136,6 +136,15 @@ export default [
       "usage/repos/:projectId/runs/:runId/calls/:seq",
       "routes/usage.repos.$projectId.runs.$runId.calls.$seq.tsx",
     ),
+    // Org chart and value dashboards (issue #435). Open to every workspace member.
+    route("org-chart", "routes/org-chart.tsx"),
+    route("org-chart/people/:nodeId", "routes/org-chart.people.$nodeId.tsx"),
+    route("org-chart/agents/:agentId", "routes/org-chart.agents.$agentId.tsx", [
+      index("routes/org-chart.agents.$agentId.overview.tsx"),
+      route("events", "routes/org-chart.agents.$agentId.events.tsx"),
+      route("value", "routes/org-chart.agents.$agentId.value.tsx"),
+      route("connection", "routes/org-chart.agents.$agentId.connection.tsx"),
+    ]),
     // Recruit — the marketplace (PRD §7.8, M6). Browse (index.json) + a template detail page.
     route("marketplace", "routes/marketplace.tsx"),
     route("marketplace/:type/:id", "routes/marketplace.$type.$id.tsx"),
@@ -188,6 +197,16 @@ export default [
       "/settings",
       "routes/projects.$projectId.settings.tsx",
       "member-settings",
+    ),
+    // Value settings (#435) belong to one agent: a member, or the single agent of its repo.
+    route(
+      "repos/:projectId/settings/value",
+      "routes/projects.$projectId.settings.value.tsx",
+    ),
+    memberRoute(
+      "/settings/value",
+      "routes/projects.$projectId.settings.value.tsx",
+      "member-settings-value",
     ),
     ...subagentRoutes(
       "/settings",
@@ -369,6 +388,8 @@ export default [
     "routes/api.capabilities.$provider.$operation.ts",
   ),
   route("api/ingest/runs", "routes/api.ingest.runs.tsx"),
+  // Agent value events (#435): one agent reports one thing it did, with its own key.
+  route("api/events", "routes/api.events.ts"),
   // Pushed run reporting (WS2): every harnesst-built image's baked `agent/hooks/harnesst-runs.ts`
   // POSTs each turn's events here with the same delegation bearer the team relay uses. Distinct
   // from /api/ingest/runs, which is the BYO-instance path with its own ingest token.

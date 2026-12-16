@@ -20,6 +20,7 @@ import { data, type ActionFunctionArgs } from "react-router";
 import { recordCapabilityCall } from "~/capabilities/audit.server";
 import { executeCapabilityCall } from "~/capabilities/execute.server";
 import { getRuntime } from "~/seams/index.server";
+import { readBoundedBody } from "~/lib/bounded-body.server";
 import { verifyDelegationToken } from "~/team/token.server";
 
 /**
@@ -28,31 +29,6 @@ import { verifyDelegationToken } from "~/team/token.server";
  * exhausting control-plane memory.
  */
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
-
-type BoundedBody = { over: true } | { over: false; text: string };
-
-/** Read the body up to MAX_BODY_BYTES, bailing out the moment the stream exceeds the cap. */
-async function readBoundedBody(request: Request): Promise<BoundedBody> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
-    return { over: true };
-  }
-  if (!request.body) return { over: false, text: "" };
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel().catch(() => {});
-      return { over: true };
-    }
-    chunks.push(value);
-  }
-  return { over: false, text: Buffer.concat(chunks).toString("utf8") };
-}
 
 export async function action({ request, params }: ActionFunctionArgs) {
   const authHeader = request.headers.get("authorization") ?? "";
@@ -98,7 +74,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
     }
   };
 
-  const bounded = await readBoundedBody(request);
+  const bounded = await readBoundedBody(request, MAX_BODY_BYTES);
   if (bounded.over) {
     const error = `The request body exceeds this route's ${Math.floor(MAX_BODY_BYTES / (1024 * 1024))} MiB limit.`;
     await auditTransportRefusal(error);

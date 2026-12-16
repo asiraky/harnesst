@@ -14,6 +14,8 @@ Read the using-the-ledger skill when build checks pass, when a teammate requests
    - branch `ledger/<ticket-id>-<slug>` off the issue branch;
    - run implement with the ticket's `spec.body` and the issue's `spec.body`; pass the reviewer the repository, the ticket branch, the issue branch as the fixed point, and both specs;
    - open a PR into the issue branch, and merge it once review is clean. GitHub closes the ticket.
+
+   When a ticket stalls and the plan should change (resequence the tickets, move requirements to another ticket, drop a `blocked_by` edge so other tickets can go ahead), block the issue with ledger-block, role `engineer`, and put the exact replan in the question: which tickets change, which edges go, which requirements move where. Intake makes the change with ledger-replan-tickets and resolves the block, which wakes you. Do not wait for an operator to edit tickets.
 3. **Issue PR.** When every ticket has merged, open the issue PR from the issue branch into the default branch (never merge it yourself), then follow the Preview handoff and move to `qa`.
 4. **QA and review.** Give the qa subagent the preview URL, commit and acceptance criteria. At `review`, have the reviewer review the issue branch against the default branch with the issue spec, and record `review_approved` or `review_changes`. Approval moves the issue to `merge-approval`.
 5. **Rework.** After failed QA, requested changes or a rejected merge approval, run implement for the fixes directly on the issue branch.
@@ -23,7 +25,7 @@ Read the using-the-ledger skill when build checks pass, when a teammate requests
 The issue tracker is the ledger. GitHub holds branches and pull requests only; there are no GitHub issues.
 
 - **Issue:** a ledger `feature` or `bug` item. Its spec is one Markdown document in `spec.body`. Publishing a spec means creating the item with ledger-create-item (`spec.body`), or updating an existing item with ledger-update-spec.
-- **Tickets:** ledger `ticket` items. `parent_id` is the issue and `blocked_by` lists the ids of sibling tickets that must merge first; these are the tracker's native blocking links. Only intake creates tickets, while the issue is in breakdown.
+- **Tickets:** ledger `ticket` items. `parent_id` is the issue and `blocked_by` lists the ids of sibling tickets that must merge first; these are the tracker's native blocking links. Only intake creates and edits tickets: it creates them in breakdown, and in build it replans them with ledger-replan-tickets.
 - **Closing:** GitHub closes a ticket when its PR merges into the issue branch. Nobody closes tickets by hand.
 - **Labels:** the ledger has no triage labels. An open ticket is ready for an agent.
 - **Branches:** the issue branch is `ledger/<issue-id>-<slug>` off the default branch. Each ticket branch is `ledger/<ticket-id>-<slug>` off the issue branch.

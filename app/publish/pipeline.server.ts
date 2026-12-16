@@ -996,6 +996,9 @@ export async function runPublish(
             connected.layout === "team" &&
             hasTeamLayout(source.paths) &&
             detected.length === 0,
+          // This commit's tree speaks for the members there were before it. One registered since
+          // came from a later commit, and an incomplete listing speaks for nobody.
+          mayRemove: new Set(source.truncated ? [] : agents.map((a) => a.id)),
         });
         deps.invalidateRepoSource(installationId, repo);
         // Restore the branch NAME in the warmed cache ref, never the sha.

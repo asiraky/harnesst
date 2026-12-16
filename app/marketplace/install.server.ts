@@ -26,6 +26,7 @@ import {
   ZOD_PACKAGE,
   ZOD_VERSION,
 } from "~/eve/agentModule";
+import { eventsModulePath, eventsModuleSource } from "~/eve/events-module";
 import {
   orgModelModulePath,
   orgModelModuleSource,
@@ -860,12 +861,17 @@ export function planInstall(ctx: PlanContext): InstallPlan {
   // an UPDATE — and turns files the old version had but the new one lacks into deletions. The
   // subagent scope is part of the identity: the member's own copy of a template is a different
   // install living in a different tree, so it must neither be updated nor deleted from here.
-  // The generated resolver is deployment-owned, never owned/uninstalled by a template.
+  // The generated modules are deployment-owned, never owned/uninstalled by a template.
   if (installsResolver) {
     writes.push({
       path: orgModelModulePath(deploymentRoot),
       content: orgModelModuleSource(),
     });
+    const eventsPath = eventsModulePath(deploymentRoot);
+    const staged = ctx.drafts.find((draft) => draft.path === eventsPath);
+    if (staged ? staged.content === null : !ctx.repoPaths.includes(eventsPath)) {
+      writes.push({ path: eventsPath, content: eventsModuleSource() });
+    }
   }
   for (let index = writes.length - 1; index >= 0; index--) {
     if (occupiedModelPaths.has(writes[index].path)) writes.splice(index, 1);

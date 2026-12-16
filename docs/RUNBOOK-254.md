@@ -74,7 +74,8 @@ Review the staged change-set for both members. Expect:
 - `agents/<member>/agent/channels/github.ts` **overwritten** with the full implementation
 - `agents/<member>/harnesst/github-channel.ts` **staged for deletion** (no longer shipped)
 - `harnesst-lock.json`: the entry owns the channel file again, with no `preservedFiles` and no
-  `platformFiles` for this template (the hash gate keeps guarding only `harnesst/model.ts`)
+  `platformFiles` for this template (only the generated `harnesst/model.ts` and
+  `harnesst/events.ts` are left there, and the hash gate exempts both)
 
 ### 3.2 Configure the channel settings panel
 
@@ -192,8 +193,8 @@ the operator's reply or label re-wakes Ivy through the normal path.
 
 - [ ] Both containers on the new release; `sandbox/sandbox.ts` imports the agent-browser addon;
       `agent/channels/github.ts` is the full single-file implementation and
-      `agents/<member>/harnesst/github-channel.ts` is **gone** (only `harnesst/model.ts` remains
-      at the platform root).
+      `agents/<member>/harnesst/github-channel.ts` is **gone** (only the generated
+      `harnesst/model.ts` and `harnesst/events.ts` remain at the platform root).
 - [ ] Re-apply `changes-requested` on PR #19 **as a human** → an Ivy row in `runs` for project
       `ltwhnfmhbgdi`, a turn in the container log, and the four numbered UAT items resolved
       (restore GTM/GA, revise the privacy copy, no consent banner, nothing else touched).

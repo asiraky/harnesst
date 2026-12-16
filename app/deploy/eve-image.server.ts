@@ -69,6 +69,11 @@ import {
 } from "~/team/tool-template";
 import { BASH_TOOL_FILE, BASH_TOOL_SOURCE } from "./bash-tool-template";
 import {
+  EVENTS_MODULE_FILENAME,
+  EVENTS_MODULE_MARKER,
+  eventsModuleSource,
+} from "~/eve/events-module";
+import {
   ORG_MODEL_MODULE_FILENAME,
   ORG_MODEL_MODULE_MARKER,
   upgradedOrgModelModuleSource,
@@ -458,6 +463,10 @@ async function prepareSource(input: EveImageBuildInput, srcDir: string) {
   // as the repo had it (reset opts into that, not a deploy).
   await upgradeGeneratedModelModule(buildDir);
 
+  // Same for the events module (#435), and it is also added when absent: a repo that has not
+  // published since the module existed still builds with it.
+  await writeGeneratedEventsModule(buildDir);
+
   // Session workspace isolation (#315): this channel exists only in the build context. Harnesst
   // drives it over the instance's private/authenticated route so a trusted conversation id reaches
   // Eve's sandbox state before the sandbox container is created. Always replace the reserved build
@@ -506,6 +515,17 @@ async function upgradeGeneratedModelModule(buildDir: string): Promise<void> {
   if (!current.startsWith(ORG_MODEL_MODULE_MARKER)) return;
   const next = upgradedOrgModelModuleSource(current);
   if (current !== next) await writeFile(modulePath, next);
+}
+
+async function writeGeneratedEventsModule(buildDir: string): Promise<void> {
+  const modulePath = path.join(buildDir, PLATFORM_ROOT, EVENTS_MODULE_FILENAME);
+  const next = eventsModuleSource();
+  if (existsSync(modulePath)) {
+    const current = await readFile(modulePath, "utf8");
+    if (!current.startsWith(EVENTS_MODULE_MARKER) || current === next) return;
+  }
+  await mkdir(path.dirname(modulePath), { recursive: true });
+  await writeFile(modulePath, next);
 }
 
 async function writeSessionWorkspaceChannel(buildDir: string): Promise<void> {
