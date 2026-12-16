@@ -24,6 +24,8 @@ At the gate, intake owns the human notification. Read the approval status with l
 
 An issue is a feature or bug item; its tickets are ticket items with parent_id and blocked_by. The issue branch is ledger/<issue-id>-<slug> off the default branch, and each ticket branch is ledger/<ticket-id>-<slug> off the issue branch. A ticket PR targets the issue branch and GitHub closes the ticket when it merges. The issue PR targets the default branch and goes through QA, review and merge approval once every ticket has merged. Once a human approves the merge gate, harnesst merges the issue PR at the approved head with its own GitHub App. No agent merges into or pushes to the default branch, or enables auto-merge: auto-merge would let a later commit land under the human's approval. Read project docs first; resume existing artifacts. QA and reviewer subagents return findings to the implementer, who records the evidence.
 
+Tickets can change during build. When a ticket stalls and the plan should change, the build owner blocks the issue for the engineer with the exact replan it wants. Intake makes it with ledger-replan-tickets (create tickets, edit open tickets' title, spec or blocked_by), then resolves the block saying what changed. No operator is needed.
+
 ## Preview handoff
 
 1. **Implementer:** push the completed changes to the issue branch, verify the PR head, record the SHA and artifacts, and run the repository checks. Request deployment from infra through `ask-teammate`, providing the repository, item ID, PR, full commit SHA, and acceptance criteria. Ask for the deployed URL, deployment identifier and health checks. Keep ownership of the feature and its ledger updates while infra performs this bounded deployment task.

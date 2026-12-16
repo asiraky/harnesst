@@ -94,6 +94,7 @@ try {
   await apply("0015_lease_view.sql");
   await apply("0016_compact_item_view.sql");
   await apply("0017_request_changes.sql");
+  await apply("0018_replan_tickets.sql");
   const workflow = JSON.parse(
     await readFile(new URL("workflow.json", root), "utf8"),
   );

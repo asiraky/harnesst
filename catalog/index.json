@@ -12,33 +12,33 @@
       "id": "ledger-architect",
       "type": "agent",
       "name": "Ledger Architect",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "description": "The team’s technical designer. For non-trivial issues, call in an engineer, grill them on the technical design, and finalise the spec before breakdown.",
-      "hash": "62e2099abbdf4b694e358d2c3fcbea63b72f5c63"
+      "hash": "814c16fb95975d7a2dfe990ad2ff48436fc9002d"
     },
     {
       "id": "ledger-implementer",
       "type": "agent",
       "name": "Ledger Implementer",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "description": "The team’s product engineer. Build each issue ticket by ticket on the issue branch, then take the issue PR through QA and review to merge approval. Use GitHub for code and the ledger for work state. Delegate code review to the reviewer subagent and browser QA to the qa subagent; record their findings against the exact head SHA.",
-      "hash": "dbf12c6571b9e7119325c2584de7f6f34e9ab742"
+      "hash": "161745e08b4bcef47cb607b2a61813fb18302f7d"
     },
     {
       "id": "ledger-infra",
       "type": "agent",
       "name": "Ledger Infra",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "description": "The team’s infrastructure engineer. Owns cloud resources, CI and deployment, and connects the team's repositories to the ledger. The only member whose GitHub App can change CI configuration.",
-      "hash": "6265972ca1757701cae5ce2cb5173fdb885aae47"
+      "hash": "495a9c5cb4e02d7561844289c044b1500fc4e85b"
     },
     {
       "id": "ledger-intake",
       "type": "agent",
       "name": "Ledger Intake",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "description": "The team’s front of house. Grill requesters on requirements, publish the spec as the ledger issue, send non-trivial work to the architect, break issues into tickets, and relay human decisions. Report pending approvals to the named human and report when their work is live.",
-      "hash": "6c93090b089533634e35988f60961a374879a319"
+      "hash": "7e977ca552cf5d0d0c8475fd764f1fc8e624b80d"
     },
     {
       "id": "vercel-issuer",
@@ -76,9 +76,9 @@
       "id": "ledger",
       "type": "bundle",
       "name": "Ledger",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "description": "A shared work ledger with authenticated wakes, evidence and human approval gates.",
-      "hash": "eca24baf7deebff796ce2b938ae19f60b02f1198"
+      "hash": "64c58fcc5d6bb9d79b068cd722e2a201c19c5a78"
     },
     {
       "id": "vercel-bundle",
@@ -108,9 +108,9 @@
       "id": "ledger-wake",
       "type": "channel",
       "name": "Ledger wake",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "description": "Authenticated ledger delivery: one session per issue lease, heartbeated while it works, released at turn end.",
-      "hash": "89f92ae15c70ba9d4cf85c604bcf3118fd74de43"
+      "hash": "c6ba9a989a2aa0d1c977de0036782a68a0327116"
     },
     {
       "id": "agentmail",
@@ -332,9 +332,9 @@
       "id": "using-the-ledger",
       "type": "skill",
       "name": "Using The Ledger",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "description": "Use when a ledger wake arrives or before recording evidence, handing code to infra for a preview, moving work, resolving a block, or relaying human approval.",
-      "hash": "ab91ba99e9cd7b65e10b85d93ee10be9d29bbf02"
+      "hash": "ab4107372f0aca5581007f2da307b78c9ea328bc"
     },
     {
       "id": "web-perf",
@@ -404,9 +404,9 @@
       "id": "ledger-tools",
       "type": "tool",
       "name": "Ledger tools",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "description": "Read and move team work through database-enforced stages, evidence and human gates.",
-      "hash": "6ef72cabed85be3a3ef59fbd662cbbf310dc7e10"
+      "hash": "2f485674d5193b6eb8f428d2cecfc50d8d642558"
     },
     {
       "id": "publish-artifact",
