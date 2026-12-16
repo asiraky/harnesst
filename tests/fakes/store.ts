@@ -250,11 +250,12 @@ export function makeFakeStore(): FakeStore {
           .sort((a, b) => a.name.localeCompare(b.name));
       },
       async syncRoster(projectId, roster, options) {
+        const removable = (a: { id: string }) => options?.mayRemove?.has(a.id) ?? true;
         if (roster.length > 0) {
           const keep = new Set(roster.map((m) => m.name));
           for (const [aid, a] of agents) {
             // Only prune tree-detected members; internal rows (assistant) survive sync.
-            if (a.projectId === projectId && a.kind === "member" && !keep.has(a.name))
+            if (a.projectId === projectId && a.kind === "member" && !keep.has(a.name) && removable(a))
               cascadeAgent(aid);
           }
           for (const m of roster) {
@@ -279,7 +280,7 @@ export function makeFakeStore(): FakeStore {
           }
         } else if (options?.allowEmpty) {
           for (const [aid, a] of agents) {
-            if (a.projectId === projectId && a.kind === "member") cascadeAgent(aid);
+            if (a.projectId === projectId && a.kind === "member" && removable(a)) cascadeAgent(aid);
           }
         }
         return [...agents.values()]

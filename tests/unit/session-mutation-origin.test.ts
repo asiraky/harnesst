@@ -57,6 +57,8 @@ describe("mutation-origin guard: bearer machine endpoints bypass the browser CSR
     // #322 Asset Library and #364 credential deposit tools, same delegation bearer.
     "/api/assets",
     "/api/secrets/deposit",
+    // #435: agents and other software report value events with the sending agent's own key.
+    "/api/events",
   ];
 
   for (const path of machinePaths) {

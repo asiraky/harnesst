@@ -29,6 +29,34 @@ That function resolves the workspace's configured model from harnesst at runtime
 
 `harnesst/` is platform-owned: you cannot write there, and you must not try. So do not create a member by hand — have the human add it through harnesst's Add-member flow, which scaffolds the module for you. An older repo may still carry the module at `agent/harnesst-model.ts`; leave it exactly where it is (publishing relocates it for you) rather than moving it or rewriting its imports yourself.
 
+### Reporting results
+
+harnesst shows what each agent is worth from the work it reports. When an agent finishes a unit of work (a scheduled job, a processed file, a sent report), its code reports it once with the generated helper:
+
+```ts
+// agent/schedules/morning-report.ts — one `../` more for each directory below the agent root
+import { sendAgentEvent } from '../../harnesst/events.js';
+
+await sendAgentEvent({
+  key: `reporter/${date}/morning-report`,
+  event: 'report.sent',
+  status: 'succeeded',
+  quantity: 1,
+});
+```
+
+- **Where:** at the end of the code that did the work, including a schedule's `run` handler that never starts a model turn. When only the model knows the work is done, call it from the tool that completes the work.
+- **`key`** names the unit of work, for example agent/date/job. Build it from the work itself, never from a random id or the current time, so a rerun of the same work sends the same key. harnesst keeps the first event for a key and ignores the rest, even when the status differs. So send `failed` only once the work is given up on; a failure you are about to retry would block the success.
+- **`event` and `quantity`** must match the agent's Value settings: the same event name, and a count in the unit set there. If you don't know them, ask the human.
+- **`status: 'failed'`** for work that was attempted and didn't get done.
+- **`revenue`** is optional, in AUD. **`tokenCost`** is also in AUD; send it only when the agent's code knows what its own model calls cost. Otherwise leave it out.
+- **`occurredAt`** defaults to now. Set it when reporting work that finished earlier.
+- **Subagents don't report.** The parent reports for the whole job, or the work is counted twice.
+
+The helper never throws. It returns `{ sent: false, reason }` and logs a warning when a report doesn't get through, so don't wrap it or fail the job over it. harnesst injects the endpoint and key at deploy: never ask the human for them and never read them yourself. Evals and local runs have neither, so there it sends nothing.
+
+`harnesst/events.ts` is platform-owned like `model.ts`: never write it. If a member doesn't have it yet, it is added when that member is next published. Write the import anyway, and expect your local type check to report it missing until then.
+
 ### Secrets
 
 Never hardcoded or invented. Read them as `process.env.NAME` inside `execute()`, name them `SCREAMING_SNAKE_CASE`, and tell the human every one they must set (values go on harnesst's Secrets page; harnesst injects them as env at deploy time). Model credentials like `OPENROUTER_API_KEY` are handled by harnesst for deployed agents — never ask for them; they are deliberately absent from your own shell (see the verification note below).

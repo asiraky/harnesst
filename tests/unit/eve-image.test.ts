@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BASH_TOOL_SOURCE } from "~/deploy/bash-tool-template";
+import { EVENTS_MODULE_MARKER, eventsModuleSource } from "~/eve/events-module";
 import {
   ORG_MODEL_MODULE_MARKER,
   orgModelModuleSource,
@@ -715,13 +716,18 @@ describe("bash tool injection", () => {
   });
 });
 
-describe("generated model module upgrade (#416)", () => {
+describe("generated platform modules", () => {
   beforeEach(() => {
     execFile.mockClear();
     execFile.mockImplementation(defaultExecFile);
   });
 
-  async function modelModuleWrites(files: Record<string, string>) {
+  const modelModuleWrites = (files: Record<string, string>) =>
+    moduleWrites("model.ts", files);
+  const eventsModuleWrites = async (files: Record<string, string>) =>
+    (await moduleWrites("events.ts", files)).map(([, source]) => source);
+
+  async function moduleWrites(name: string, files: Record<string, string>) {
     const { mkdir: realMkdir, writeFile: realWriteFile } =
       await vi.importActual<typeof import("node:fs/promises")>(
         "node:fs/promises",
@@ -762,8 +768,34 @@ describe("generated model module upgrade (#416)", () => {
         string,
         string,
       ][]
-    ).filter(([p]) => String(p).endsWith("/harnesst/model.ts"));
+    ).filter(([p]) => String(p).endsWith(`/harnesst/${name}`));
   }
+
+  it("adds the events module to a repo that has none (#435)", async () => {
+    expect(await eventsModuleWrites({ "agent/agent.ts": "export default {};" })).toEqual([
+      eventsModuleSource(),
+    ]);
+  });
+
+  it("builds an older generation of the events module with the current one", async () => {
+    expect(
+      await eventsModuleWrites({
+        "agent/agent.ts": "export default {};",
+        "harnesst/events.ts": `${EVENTS_MODULE_MARKER}\n// an older generation\n`,
+      }),
+    ).toEqual([eventsModuleSource()]);
+  });
+
+  it("leaves a hand-written or current events module alone", async () => {
+    for (const source of ["// written by hand\nexport {};\n", eventsModuleSource()]) {
+      expect(
+        await eventsModuleWrites({
+          "agent/agent.ts": "export default {};",
+          "harnesst/events.ts": source,
+        }),
+      ).toEqual([]);
+    }
+  });
 
   it("builds an older generation of the module with the current one", async () => {
     const writes = await modelModuleWrites({

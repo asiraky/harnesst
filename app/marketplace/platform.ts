@@ -13,13 +13,14 @@
  * has no benign cause, and the permissive variant would let a hand-authored platform file live
  * indefinitely until an update fought with it.
  *
- * The one exemption is the generated model module: harnesst's own scaffold emits it, no install
- * owns it, and a strict gate without the carve-out would fail every publish of every repo.
+ * The exemptions are the generated model and events modules: harnesst writes them itself, no install
+ * owns them, and a strict gate without the carve-out would fail every publish of every repo.
  *
  * Pure and unit-testable: no I/O, no store, no GitHub. The caller resolves the bytes (drafts win
  * over the branch, because the change-set is what is about to land) and hands them in.
  * Server-only by way of the sha256 helper — nothing client-side imports this.
  */
+import { isEventsModulePath } from "~/eve/events-module";
 import { isOrgModelModulePath } from "~/eve/org-model-module";
 import { isPlatformPath } from "~/eve/parse";
 
@@ -40,7 +41,9 @@ export function platformPathsUnderCheck(
   drafts: readonly { path: string; content: string | null }[],
 ): string[] {
   const checkable = (path: string): boolean =>
-    isPlatformPath(path) && !isOrgModelModulePath(path);
+    isPlatformPath(path) &&
+    !isOrgModelModulePath(path) &&
+    !isEventsModulePath(path);
   const paths = new Set(repoPaths.filter(checkable));
   for (const draft of drafts) {
     if (!checkable(draft.path)) continue;

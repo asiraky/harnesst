@@ -23,6 +23,7 @@ import {
   type FileViewDeps,
 } from "~/drafts/drafts.server";
 import type { DraftChange } from "~/data/ports";
+import { eventsModuleSource } from "~/eve/events-module";
 import { fetchAgentSource, readAgentFile } from "~/github/repo.server";
 import { makeFakeStore, type FakeStore } from "../fakes/store";
 
@@ -685,6 +686,70 @@ const harnesstGateway = createOpenAICompatible({ name: 'harnesst', baseURL: proc
     });
 
     expect(find(files, "harnesst/model.ts")?.content).toBe(MODULE);
+  });
+});
+
+describe("publish adds the events module to existing members (#435)", () => {
+  const IVY = "agents/ivy/harnesst/events.ts";
+  const OTTO = "agents/otto/harnesst/events.ts";
+  const TEAM = ["agents/ivy/agent/agent.ts", "agents/otto/agent/agent.ts"];
+
+  /** The events modules a publish of `files` adds to a repo holding `paths`. */
+  async function added(
+    paths: string[],
+    files: { path: string; content: string | null }[],
+    truncated = false,
+  ): Promise<string[]> {
+    readAgentFileMock.mockResolvedValue(null);
+    fetchAgentSourceMock.mockResolvedValue({ paths, files: {}, ref: "main", truncated });
+    const staged = new Set(files.map((file) => file.path));
+    return (await normalizeOpenRouterPackageDrafts({ project: PROJECT, files }))
+      .filter((file) => file.path.endsWith("harnesst/events.ts") && !staged.has(file.path))
+      .map((file) => {
+        expect(file.content).toBe(eventsModuleSource());
+        return file.path;
+      })
+      .sort();
+  }
+
+  it("adds it to the member being published, and only that one", async () => {
+    expect(
+      await added(TEAM, [{ path: "agents/ivy/agent/instructions.md", content: "hi" }]),
+    ).toEqual([IVY]);
+    expect(
+      await added(["agent/agent.ts"], [{ path: "agent/instructions.md", content: "hi" }]),
+    ).toEqual(["harnesst/events.ts"]);
+  });
+
+  it("adds it to the whole team when a marketplace change moves the lock", async () => {
+    // "Update team" stages files only for members whose installs are behind.
+    expect(
+      await added(TEAM, [
+        { path: "agents/ivy/agent/tools/report.ts", content: "//" },
+        { path: "harnesst-lock.json", content: "{}" },
+      ]),
+    ).toEqual([IVY, OTTO]);
+  });
+
+  it("never replaces one that is committed or staged", async () => {
+    const edit = { path: "agents/ivy/agent/instructions.md", content: "hi" };
+    expect(await added([...TEAM, IVY], [edit])).toEqual([]);
+    expect(await added(TEAM, [edit, { path: IVY, content: "// mine" }])).toEqual([]);
+  });
+
+  it("doesn't give a file back to a member this publish removes", async () => {
+    expect(
+      await added(TEAM, [
+        { path: "agents/ivy/agent/agent.ts", content: null },
+        { path: "harnesst-lock.json", content: "{}" },
+      ]),
+    ).toEqual([OTTO]);
+  });
+
+  it("stays out of it when the listing is incomplete, since the file may exist", async () => {
+    expect(
+      await added(TEAM, [{ path: "agents/ivy/agent/instructions.md", content: "hi" }], true),
+    ).toEqual([]);
   });
 });
 

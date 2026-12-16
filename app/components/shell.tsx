@@ -14,6 +14,7 @@ import {
   Bot,
   FolderGit2,
   Menu,
+  Network,
   Plus,
   Store,
   Users,
@@ -260,6 +261,16 @@ function BuildNav({ sidebar }: { sidebar: BuildSidebarData }) {
         >
           <Activity className="size-3.5" aria-hidden />
           Usage
+        </NavLink>
+        <NavLink
+          to="/org-chart"
+          prefetch="intent"
+          className={({ isActive }) =>
+            cn(item, "text-muted-foreground hover:text-foreground", isActive && "bg-muted font-medium text-foreground")
+          }
+        >
+          <Network className="size-3.5" aria-hidden />
+          Org chart
         </NavLink>
       </div>
     </div>

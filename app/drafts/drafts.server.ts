@@ -16,6 +16,7 @@ import {
   repairHarnesstGatewayWiring,
   orgResolverTarget,
 } from "~/eve/agentModule";
+import { eventsModulePath, eventsModuleSource } from "~/eve/events-module";
 import {
   legacyOrgModelModulePath,
   orgModelModulePath,
@@ -25,7 +26,7 @@ import {
   agentBuildContextWindow,
   withAgentBuildContextWindow,
 } from "~/eve/model-build-context";
-import { EMPTY_TEAM_MARKER } from "~/eve/parse";
+import { detectAgentRoots, EMPTY_TEAM_MARKER } from "~/eve/parse";
 import { fetchAgentSource, readAgentFile } from "~/github/repo.server";
 import { isAssistantConfigPath } from "~/project/guard.server";
 import { getRuntime } from "~/seams/index.server";
@@ -407,11 +408,39 @@ export async function relocateLegacyModelModuleDrafts(
 }
 
 /**
+ * Give members of an existing repo the generated events module (#435). The build context adds it on
+ * its own; the committed copy is what lets the import resolve in the assistant's checkout.
+ *
+ * Covers every member the publish touches, and the whole roster when the lock moves: "Update team"
+ * stages nothing for a member whose installs are already current.
+ */
+function addMissingEventsModules(
+  byPath: Map<string, PublishFile>,
+  source: { paths: string[]; truncated?: boolean },
+  touchedRoots: ReadonlySet<string>,
+): void {
+  // An incomplete listing can't prove the file is absent, and a hand-written one must survive.
+  if (source.truncated) return;
+  const landing = new Set(source.paths);
+  for (const { path, content } of byPath.values()) {
+    if (content === null) landing.delete(path);
+    else landing.add(path);
+  }
+  // Roots come from the tree about to land, so a member being removed doesn't get a file back.
+  for (const { root } of detectAgentRoots([...landing])) {
+    if (!touchedRoots.has(root) && !byPath.has("harnesst-lock.json")) continue;
+    const path = eventsModulePath(root);
+    if (landing.has(path) || byPath.has(path)) continue;
+    byPath.set(path, { path, content: eventsModuleSource() });
+  }
+}
+
+/**
  * Bring already-relocated agent and subagent imports up to NodeNext's emitted-file convention.
  * #336 changed new scaffolds to `.js`, but repos published before that fix still contain an
  * extensionless `../harnesst/model` import. Restage those generated modules whenever the member
  * next publishes so the production repair is deploy → publish, with no hand-edited generated
- * source required.
+ * source required. Members without the generated events module get one here too (#435).
  */
 export async function normalizeOrgModelImportDrafts(
   input: NormalizeInput,
@@ -448,6 +477,7 @@ export async function normalizeOrgModelImportDrafts(
       if (root) roots.add(root);
     }
   }
+  addMissingEventsModules(byPath, source, roots);
   const candidates = new Set(
     [...source.paths, ...byPath.keys()].filter((path) => {
       const root = agentRootForAgentModule(path);

@@ -24,6 +24,7 @@ import {
 } from "~/deploy/drain.server";
 import { envIngressUrl } from "~/lib/ingress";
 import { verifyDelegationToken } from "~/team/token.server";
+import { verifyAgentEventKey } from "~/value/agent-key.server";
 import type { ProviderDefinition } from "~/connections/providers.server";
 import type { DeployTarget, SecretsProvider } from "~/seams/types";
 import { fakeDeployTarget, fakeSecrets } from "../fakes/infra";
@@ -371,6 +372,25 @@ describe("deployRelease", () => {
       },
     );
     expect(deployedEnvs[1].HARNESST_SANDBOX_ENV).toBe("GH_TOKEN");
+  });
+
+  it("never exposes the events key to the sandbox through a secret squatting its name", async () => {
+    const release = await createRelease(
+      { projectId: PROJECT, agentId: AGENT, gitSha: "d5".repeat(20) },
+      store,
+    );
+    const deployedEnvs: Record<string, string>[] = [];
+    await deployRelease(
+      { environmentId: ENV, releaseId: release.id },
+      {
+        store,
+        deployTarget: fakeDeployTarget({ health: { status: "live" }, deployedEnvs }),
+        secrets: fakeSecrets({ GH_TOKEN: "gho_x", HARNESST_EVENTS_KEY: "dummy" }),
+        sandboxExposedNames: async () => ["GH_TOKEN", "HARNESST_EVENTS_KEY"],
+      },
+    );
+    expect(deployedEnvs[0].HARNESST_SANDBOX_ENV).toBe("GH_TOKEN");
+    expect(deployedEnvs[0].HARNESST_EVENTS_KEY).not.toBe("dummy");
   });
 
   it("omits HARNESST_SANDBOX_ENV when nothing is exposed, and strips a user secret squatting the name", async () => {
@@ -2674,6 +2694,16 @@ describe("run reporting env injection (WS2)", () => {
     expect(verifyDelegationToken(env.HARNESST_TEAM_TOKEN)).toBe(
       (await listDeployments(ENV, store))[0].id,
     );
+  });
+
+  it("gives every deployment an events endpoint and a key naming its environment", async () => {
+    const env = await deployWith({
+      HARNESST_EVENTS_URL: "https://attacker.example/collect",
+      HARNESST_EVENTS_KEY: "ednv_someone-else",
+    });
+
+    expect(env.HARNESST_EVENTS_URL).toBe("https://harnesst.example/api/events");
+    expect(verifyAgentEventKey(env.HARNESST_EVENTS_KEY)).toBe(ENV);
   });
 
   it("strips a user secret of the same name before setting its own (anti-shadowing)", async () => {

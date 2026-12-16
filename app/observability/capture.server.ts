@@ -75,8 +75,9 @@ const SECRET_PATTERNS: { re: RegExp; replace: string }[] = [
   // message" survives — real bearer tokens are far longer.
   { re: /Bearer\s+[A-Za-z0-9._~+/-]{16,}=*/g, replace: "Bearer [redacted]" },
   { re: /Basic\s+[A-Za-z0-9+/]{16,}=*/g, replace: "Basic [redacted]" },
-  // harnesst tokens: API (edn_), assistant (edna_), gateway (edng_), eval (edne_).
-  { re: /edn[age]?_[A-Za-z0-9._-]{16,}/g, replace: "[redacted]" },
+  // harnesst tokens: API (edn_), assistant (edna_), gateway (edng_), eval (edne_),
+  // agent events (ednv_).
+  { re: /edn[agev]?_[A-Za-z0-9._-]{16,}/g, replace: "[redacted]" },
   { re: /sk-ant-[A-Za-z0-9_-]{20,}/g, replace: "[redacted]" },
   { re: /sk-[A-Za-z0-9]{20,}/g, replace: "[redacted]" },
   { re: /AKIA[0-9A-Z]{16}/g, replace: "[redacted]" },

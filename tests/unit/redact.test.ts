@@ -6,6 +6,7 @@ import {
   FIELD_CAP,
   redactSecrets,
 } from "~/observability/capture.server";
+import { mintAgentEventKey } from "~/value/agent-key.server";
 
 describe("redactSecrets", () => {
   it("masks bearer tokens in strings", () => {
@@ -47,6 +48,8 @@ describe("redactSecrets", () => {
 
   it("masks harnesst ingest tokens", () => {
     expect(redactSecrets("edn_abcdefghijklmnopqrstuvwx")).toBe("[redacted]");
+    const key = mintAgentEventKey("env_1", Buffer.alloc(32, 7));
+    expect(redactSecrets(`sent with ${key} today`)).toBe("sent with [redacted] today");
   });
 
   it("masks long opaque values only under secret-shaped keys", () => {

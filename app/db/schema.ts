@@ -19,6 +19,12 @@ import { sql } from "drizzle-orm";
 // Type-only (erased at runtime, so no import cycle): the publish pipeline's step shape.
 import type { ArtifactProvenance } from "~/deploy/artifact-provenance.server";
 import type { PipelineStep } from "~/data/ports";
+import type {
+  EventStatus,
+  ExpectedCadence,
+  OrgNodeKind,
+  ValueBasis,
+} from "~/value/types";
 import { newId, newShareToken } from "~/lib/id";
 import {
   invitation,
@@ -28,11 +34,13 @@ import {
 } from "./auth-schema";
 import {
   boolean,
+  check,
   doublePrecision,
   foreignKey,
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -1178,7 +1186,7 @@ export const workspaceTasks = pgTable(
   ],
 );
 
-/** Workspace default model inherited by the authoring assistant and agents with no local model. */
+/** Workspace-wide settings: the default model agents inherit, and the timezone dashboards use. */
 export const workspaceSettings = pgTable("workspace_settings", {
   orgId: text("org_id")
     .primaryKey()
@@ -1187,6 +1195,8 @@ export const workspaceSettings = pgTable("workspace_settings", {
   assistantModel: text("assistant_model"),
   /** Explicit provider-agnostic reasoning effort; null delegates to the provider default. */
   assistantEffort: text("assistant_effort"),
+  /** IANA name every value-dashboard period, week and date uses; null reads as UTC. */
+  timezone: text("timezone"),
   updatedAt: updatedAt(),
 });
 
@@ -2253,3 +2263,236 @@ export const approvals = pgTable(
 export type Approval = typeof approvals.$inferSelect;
 export type ServiceConnectionRow = typeof serviceConnections.$inferSelect;
 export type BundleProvisioningRow = typeof bundleProvisioning.$inferSelect;
+
+// ── Agent value tracking (issue #435) ────────────────────────────────────────
+
+/**
+ * An agent that runs inside other software and reports through the events API. It belongs to the
+ * workspace, not a project, and lives outside `agents` so a roster sync can never remove it.
+ */
+export const externalAgents = pgTable(
+  "external_agents",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** The software it runs in, e.g. "HubSpot". */
+    software: text("software").notNull(),
+    role: text("role"),
+    // daily | weekdays | weekly | none
+    cadence: text("cadence").$type<ExpectedCadence>().notNull().default("none"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("external_agents_org_idx").on(t.orgId)],
+);
+
+/**
+ * An external agent's events API keys; only the `edn_` digest is stored. Rotating revokes the old
+ * row and inserts a new one. A harnesst agent has no row here: its key is derived per environment
+ * (see `app/value/agent-key.server.ts`).
+ */
+export const externalAgentKeys = pgTable(
+  "external_agent_keys",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    externalAgentId: varchar("external_agent_id", { length: 12 })
+      .notNull()
+      .references(() => externalAgents.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("external_agent_keys_active_uq")
+      .on(t.externalAgentId)
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
+/**
+ * The two kinds of agent value data can belong to. Exactly one FK is set, so a deleted agent takes
+ * its value data with it; `subjectId` is whichever one it is, and is what queries use.
+ */
+const valueSubject = () => ({
+  agentId: varchar("agent_id", { length: 12 }).references(() => agents.id, {
+    onDelete: "cascade",
+  }),
+  externalAgentId: varchar("external_agent_id", { length: 12 }).references(
+    () => externalAgents.id,
+    { onDelete: "cascade" },
+  ),
+  subjectId: varchar("subject_id", { length: 12 }).generatedAlwaysAs(
+    sql`coalesce(agent_id, external_agent_id)`,
+  ),
+});
+
+/** How one agent's output is priced. Commercial terms, so they live here and not in the repo. */
+export const agentValueSettings = pgTable(
+  "agent_value_settings",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    ...valueSubject(),
+    /** Off = cost only: events still arrive, earn no value, and their token cost counts. */
+    trackValue: boolean("track_value").notNull().default(true),
+    eventName: text("event_name"),
+    unit: text("unit").notNull().default("unit"),
+    minutesPerUnit: numeric("minutes_per_unit", { mode: "number" }).notNull().default(0),
+    hourlyCost: numeric("hourly_cost", { mode: "number" }).notNull().default(0),
+    revenuePerUnit: numeric("revenue_per_unit", { mode: "number" }).notNull().default(0),
+    // estimated | measured | client_signed_off
+    valueBasis: text("value_basis").$type<ValueBasis>().notNull().default("estimated"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("agent_value_settings_subject_uq").on(t.subjectId),
+    check(
+      "agent_value_settings_subject_ck",
+      sql`num_nonnulls(${t.agentId}, ${t.externalAgentId}) = 1`,
+    ),
+  ],
+);
+
+/**
+ * One thing an agent reported it did. Everything needed to price it and to attribute it to a
+ * manager is copied here on arrival, so later edits to rates or the org chart change nothing in
+ * the past. All money is AUD.
+ */
+export const agentEvents = pgTable(
+  "agent_events",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    ...valueSubject(),
+    /** The sender's idempotency key. */
+    key: text("key").notNull(),
+    event: text("event").notNull(),
+    // succeeded | failed
+    status: text("status").$type<EventStatus>().notNull(),
+    quantity: numeric("quantity", { mode: "number" }).notNull(),
+    /** As sent; null = priced from revenue per unit. */
+    revenue: numeric("revenue", { mode: "number" }),
+    /** As sent; null = the agent did not report one. */
+    tokenCost: numeric("token_cost", { mode: "number" }),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
+    /** The harnesst environment it came from; null for an external agent. */
+    environment: text("environment"),
+    /** False for a non-live environment: listed, never counted. */
+    live: boolean("live").notNull(),
+    // Rates applied on arrival.
+    expectedEvent: text("expected_event"),
+    trackValue: boolean("track_value").notNull(),
+    unit: text("unit").notNull(),
+    minutesPerUnit: numeric("minutes_per_unit", { mode: "number" }).notNull(),
+    hourlyCost: numeric("hourly_cost", { mode: "number" }).notNull(),
+    revenuePerUnit: numeric("revenue_per_unit", { mode: "number" }).notNull(),
+    valueBasis: text("value_basis").$type<ValueBasis>().notNull(),
+    // What those rates came to.
+    efficiencyMinutes: numeric("efficiency_minutes", { mode: "number" }).notNull(),
+    efficiencyValue: numeric("efficiency_value", { mode: "number" }).notNull(),
+    revenueValue: numeric("revenue_value", { mode: "number" }).notNull(),
+    /** `org_nodes` ids on arrival: the agent's manager first, then each manager above. */
+    reportingLine: text("reporting_line").array().notNull().default(sql`'{}'::text[]`),
+  },
+  (t) => [
+    // `live` is part of the key so a staging test run can't swallow the live event it rehearses.
+    uniqueIndex("agent_events_subject_key_uq").on(t.subjectId, t.live, t.key),
+    index("agent_events_subject_occurred_idx").on(t.subjectId, t.occurredAt),
+    index("agent_events_org_occurred_idx").on(t.orgId, t.occurredAt),
+    index("agent_events_reporting_line_idx").using("gin", t.reportingLine),
+    check(
+      "agent_events_subject_ck",
+      sql`num_nonnulls(${t.agentId}, ${t.externalAgentId}) = 1`,
+    ),
+  ],
+);
+
+/**
+ * The workspace org chart. Display only: it never affects teammate links or delegation. Taking a
+ * person off archives the row, because stored reporting lines still name it; taking an agent off
+ * deletes the row, because nothing refers to an agent's node.
+ */
+export const orgNodes = pgTable(
+  "org_nodes",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    parentId: varchar("parent_id", { length: 12 }),
+    // person | agent
+    kind: text("kind").$type<OrgNodeKind>().notNull(),
+    ...valueSubject(),
+    /** People only; an agent's name comes from its own row. */
+    name: text("name"),
+    /** A person's job title, or a harnesst agent's role (an external agent carries its own). */
+    title: text("title"),
+    initials: text("initials"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "org_nodes_parent_fk",
+      columns: [t.parentId],
+      foreignColumns: [t.id],
+    }),
+    // An agent appears once.
+    uniqueIndex("org_nodes_subject_uq").on(t.subjectId),
+    uniqueIndex("org_nodes_root_uq")
+      .on(t.orgId)
+      .where(sql`${t.parentId} is null and ${t.archivedAt} is null`),
+    index("org_nodes_parent_idx").on(t.parentId),
+    check(
+      "org_nodes_kind_ck",
+      sql`case when ${t.kind} = 'agent'
+        then num_nonnulls(${t.agentId}, ${t.externalAgentId}) = 1 and ${t.parentId} is not null
+        else num_nonnulls(${t.agentId}, ${t.externalAgentId}) = 0 and ${t.name} is not null end`,
+    ),
+  ],
+);
+
+/**
+ * Who each agent has reported through, and when. Chart edits close the open row and start another;
+ * the open row is what an arriving event copies. No open row = not on the chart.
+ */
+export const agentReportingLines = pgTable(
+  "agent_reporting_lines",
+  {
+    id: varchar("id", { length: 12 }).primaryKey().$defaultFn(newId),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    ...valueSubject(),
+    /** `org_nodes` ids, manager first. */
+    line: text("line").array().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("agent_reporting_lines_open_uq")
+      .on(t.subjectId)
+      .where(sql`${t.endedAt} is null`),
+    index("agent_reporting_lines_org_idx").on(t.orgId),
+    check(
+      "agent_reporting_lines_subject_ck",
+      sql`num_nonnulls(${t.agentId}, ${t.externalAgentId}) = 1`,
+    ),
+  ],
+);
+
+export type ExternalAgent = typeof externalAgents.$inferSelect;
+export type AgentEvent = typeof agentEvents.$inferSelect;
+export type OrgNode = typeof orgNodes.$inferSelect;

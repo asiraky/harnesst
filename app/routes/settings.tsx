@@ -130,6 +130,12 @@ import {
   isServiceProviderId,
   type ServiceConnection,
 } from "~/service-connections/providers";
+import { TimezoneCard } from "~/components/value/timezone-card";
+import {
+  getWorkspaceTimezone,
+  setWorkspaceTimezone,
+  type WorkspaceTimezone,
+} from "~/value/timezone.server";
 
 interface OrgSettingsView {
   org: WorkspaceInfo | null;
@@ -149,6 +155,16 @@ interface OrgSettingsView {
   serviceConnections: ServiceConnection[];
   /** Better Auth organization:update permission for the active workspace. */
   canManage: boolean;
+  timezone: WorkspaceTimezone;
+  /** From the server's own list: the browser's can differ, and then the select wouldn't hydrate. */
+  timeZones: string[];
+}
+
+/** Every zone this runtime knows, with the saved one even if the list has since renamed it. */
+function timeZoneOptions(current: string): string[] {
+  return [...new Set(["UTC", current, ...Intl.supportedValuesOf("timeZone")])].sort((a, b) =>
+    a.localeCompare(b, "en"),
+  );
 }
 
 /**
@@ -195,6 +211,8 @@ export const loader = (args: LoaderFunctionArgs) =>
           connectionAliases: [],
           serviceConnections: [],
           canManage: false,
+          timezone: { timeZone: "UTC", isSet: false },
+          timeZones: [],
         };
       }
       const [
@@ -208,6 +226,7 @@ export const loader = (args: LoaderFunctionArgs) =>
         serviceConnections,
         canManage,
         orgProjects,
+        timezone,
       ] = await Promise.all([
         getSpendLimit(org.id),
         tokensUsedSince(org.id),
@@ -219,6 +238,7 @@ export const loader = (args: LoaderFunctionArgs) =>
         listServiceConnections(org.id),
         canManageWorkspace(org.id, auth.requestHeaders),
         listProjects(org.id).catch(() => []),
+        getWorkspaceTimezone(org.id),
       ]);
       // Repo-derived settings are scoped to the repos this admin can actually reach; an
       // override on an ungranted repo would otherwise reveal that repo's name and agents.
@@ -252,6 +272,8 @@ export const loader = (args: LoaderFunctionArgs) =>
         connectionAliases,
         serviceConnections,
         canManage,
+        timezone,
+        timeZones: timeZoneOptions(timezone.timeZone),
       };
     },
     { ensureSignedIn: true },
@@ -292,6 +314,19 @@ export async function action(args: ActionFunctionArgs) {
       actorUserId: auth.user.id,
       action: "workspace_renamed",
       meta: { name },
+    });
+    throw redirect(here);
+  }
+
+  if (intent === "set-timezone") {
+    const timezone = String(form.get("timezone") ?? "");
+    const saved = await setWorkspaceTimezone(org.id, timezone);
+    if (!saved.ok) return { error: saved.error };
+    await recordAudit({
+      orgId: org.id,
+      actorUserId: auth.user.id,
+      action: "workspace_timezone_set",
+      meta: { timezone },
     });
     throw redirect(here);
   }
@@ -617,6 +652,8 @@ export default function WorkspaceSettings({
     connectionAliases,
     serviceConnections,
     canManage,
+    timezone,
+    timeZones,
   } = loaderData;
   const modelFetcher = useFetcher<typeof action>();
 
@@ -691,6 +728,10 @@ export default function WorkspaceSettings({
               )}
             </CardContent>
           </Card>
+        )}
+
+        {section === "general" && (
+          <TimezoneCard timezone={timezone} timeZones={timeZones} canManage={canManage} />
         )}
 
         {/* Connected model providers + workspace default */}

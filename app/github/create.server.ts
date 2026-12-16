@@ -31,6 +31,7 @@ import {
   orgModelModuleSource,
   scaffoldOrgModelAgentModule,
 } from "~/eve/org-model-module";
+import { eventsModulePath, eventsModuleSource } from "~/eve/events-module";
 import { DEFAULT_SANDBOX_MODULE, sandboxPath } from "~/eve/templates";
 import { commitFiles, type FileChange } from "./write.server";
 import { getInstallationOctokit } from "./client.server";
@@ -79,9 +80,9 @@ function modelProviderDependencies(): Record<string, string> {
  * the workspace's configured model from day one (an explicit per-agent override wins when set,
  * and a workspace with nothing configured gets a readable "set a model in Org settings" error).
  *
- * One of these files lands OUTSIDE `root`: the model module is platform-owned and so lives in
- * the agent root's `harnesst/` sibling (issue #254). `orgModelModulePath` owns that derivation —
- * never rebuild it here, or a scaffold and a relocation can disagree about where the file is.
+ * Two of these files land OUTSIDE `root`: the model and events modules are platform-owned and so
+ * live in the agent root's `harnesst/` sibling (issue #254). Their path functions own that
+ * derivation — never rebuild it here, or a scaffold and a relocation can disagree about where the file is.
  */
 function agentDirFiles(root: string, displayName: string): FileChange[] {
   return [
@@ -96,6 +97,7 @@ function agentDirFiles(root: string, displayName: string): FileChange[] {
     // `<root>`'s platform sibling: "agent" -> "harnesst/model.ts",
     // "agents/ivy/agent" -> "agents/ivy/harnesst/model.ts".
     { path: orgModelModulePath(root), content: orgModelModuleSource() },
+    { path: eventsModulePath(root), content: eventsModuleSource() },
     // The harnesst default sandbox: identical to eve's framework default until a secret is
     // exposed (the HARNESST_SANDBOX_ENV convention — see ~/eve/templates), but present from day
     // one so "make X available in my sandbox" is an edit, not a new concept.

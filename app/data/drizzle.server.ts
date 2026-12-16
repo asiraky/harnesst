@@ -98,6 +98,7 @@ export const drizzleDataStore: DataStore = {
         .orderBy(asc(agents.name));
     },
     async syncRoster(projectId, roster, options) {
+      const removable = options?.mayRemove && inArray(agents.id, [...options.mayRemove]);
       return db.transaction(async (tx) => {
         if (roster.length > 0) {
           await tx
@@ -117,11 +118,12 @@ export const drizzleDataStore: DataStore = {
                 agents.name,
                 roster.map((m) => m.name),
               ),
+              removable,
             ),
           );
         } else if (options?.allowEmpty) {
           await tx.delete(agents).where(
-            and(eq(agents.projectId, projectId), eq(agents.kind, "member")),
+            and(eq(agents.projectId, projectId), eq(agents.kind, "member"), removable),
           );
         }
         // An empty detection is protected by default so a truncated tree read cannot cascade
